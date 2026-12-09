@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import PQueue from "p-queue";
 import {
   createContext,
   createEffect,
@@ -383,7 +384,11 @@ const createBluetoothMethods = () => {
         break;
       }
       default: {
-        const crafty = await connectCrafty(server, bluetoothQueue);
+        // A stalled native GATT operation must not clog the next attempt.
+        const crafty = await connectCrafty(
+          server,
+          new PQueue({ concurrency: 1 })
+        );
         driver = crafty;
         publish = () => {
           setDeviceInfo({
@@ -459,7 +464,9 @@ const createBluetoothMethods = () => {
       bluetoothDevice = await navigator.bluetooth.requestDevice({
         filters: getDeviceFilters(),
         acceptAllDevices: false,
-        optionalServices: ["generic_access", ServiceUUIDs.GenericAccess],
+        // Name-based filters (including those used on iOS) do not
+        // grant access to any device-specific GATT services.
+        optionalServices: ["generic_access", ...Object.values(ServiceUUIDs)],
       });
     } catch (error) {
       if (token !== reconnectToken) return;

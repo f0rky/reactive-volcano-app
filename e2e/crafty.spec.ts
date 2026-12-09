@@ -59,3 +59,49 @@ test.describe("Crafty Gerät - Steuerung", () => {
     await expect(page.locator("button").first()).toBeVisible({ timeout: 5000 });
   });
 });
+
+test.describe("iPhone Crafty service access", () => {
+  test.use({
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+  });
+
+  test("requests explicit access to every Crafty service with name-only filters", async ({
+    page,
+    bluetoothDevice,
+  }) => {
+    await bluetoothDevice("CRAFTY");
+    await page.goto("/");
+    await page.evaluate(() => {
+      const bluetooth = navigator.bluetooth;
+      const request = bluetooth.requestDevice.bind(bluetooth);
+      bluetooth.requestDevice = async (options) => {
+        if (options?.filters?.some((filter) => filter.services?.length)) {
+          throw new Error("Expected name-only filters on iPhone");
+        }
+        const device = await request(options);
+        const gatt = device.gatt;
+        if (gatt) {
+          const connect = gatt.connect.bind(gatt);
+          gatt.connect = async () => {
+            const server = await connect();
+            const getService = server.getPrimaryService.bind(server);
+            server.getPrimaryService = async (uuid) => {
+              if (!options?.optionalServices?.includes(uuid)) {
+                throw new DOMException(
+                  "Service was not granted",
+                  "SecurityError"
+                );
+              }
+              return getService(uuid);
+            };
+            return server;
+          };
+        }
+        return device;
+      };
+    });
+    await page.locator('button:has-text("Connect")').first().click();
+    await page.waitForURL(/.*crafty.*/i);
+    await expect(page.locator("text=/180/i").first()).toBeVisible();
+  });
+});

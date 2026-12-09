@@ -231,31 +231,56 @@ export const connectCrafty = async (
   server: BluetoothRemoteGATTServer,
   queue: PQueue
 ) => {
-  const control = await getService(server, CraftyServiceUUIDs.Crafty1, queue);
-  const deviceInfo = await getService(
-    server,
-    CraftyServiceUUIDs.Crafty2,
-    queue
+  const step = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        run(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timed out")), 8_000);
+        }),
+      ]);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Crafty setup: ${label}: ${detail}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const control = await step("control service", () =>
+    getService(server, CraftyServiceUUIDs.Crafty1, queue)
   );
-  const status = await getService(server, CraftyServiceUUIDs.Crafty3, queue);
+  const deviceInfo = await step("device info service", () =>
+    getService(server, CraftyServiceUUIDs.Crafty2, queue)
+  );
+  const status = await step("status service", () =>
+    getService(server, CraftyServiceUUIDs.Crafty3, queue)
+  );
 
   const required = (s: BluetoothRemoteGATTService, uuid: string) =>
-    getRequiredCharacteristic(s, uuid, queue);
+    step(`characteristic ${uuid}`, () =>
+      getRequiredCharacteristic(s, uuid, queue)
+    );
   const optional = (s: BluetoothRemoteGATTService, uuid: string) =>
-    getOptionalCharacteristic(s, uuid, queue);
+    step(`optional characteristic ${uuid}`, () =>
+      getOptionalCharacteristic(s, uuid, queue)
+    );
 
   const firmwareCharacteristic = await required(
     deviceInfo,
     UUID.firmwareVersion
   );
-  const firmwareValue = await queue.add(() =>
-    firmwareCharacteristic.readValue()
+  const firmwareValue = await step("firmware read", () =>
+    queue.add(() => firmwareCharacteristic.readValue())
   );
   const firmwareVersion = firmwareValue ? parseText(firmwareValue) : "";
   const serialCharacteristic = await optional(deviceInfo, UUID.serialNumber);
   const serialValue =
     serialCharacteristic &&
-    (await queue.add(() => serialCharacteristic.readValue()));
+    (await step("serial number read", () =>
+      queue.add(() => serialCharacteristic.readValue())
+    ));
   const serialNumber = serialValue ? parseSerialNumber(serialValue) : "";
   const isOld = isOldFirmware(firmwareVersion);
 

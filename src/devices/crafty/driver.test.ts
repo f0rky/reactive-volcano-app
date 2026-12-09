@@ -124,6 +124,18 @@ describe("Crafty driver", () => {
     return { ...device, driver, state };
   };
 
+  it("identifies the setup step when Bluetooth never responds", async () => {
+    vi.useFakeTimers();
+    const { server } = createServer();
+    server.getPrimaryService = () => new Promise(() => {});
+    const connection = connectCrafty(server, queue);
+    const rejected = expect(connection).rejects.toThrow(
+      "Crafty setup: control service: timed out"
+    );
+    await vi.advanceTimersByTimeAsync(8_000);
+    await rejected;
+  });
+
   it("reads all values of a Crafty+", async () => {
     const { driver, state } = await collect();
     expect(driver.firmwareVersion).toBe("V03.01");
