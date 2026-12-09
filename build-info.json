@@ -1,0 +1,8 @@
+{
+  "sourceCommit": "c35033195535ec0cb5a6d24a8d7e0e36c6ece3c5",
+  "features": [
+    "Crafty live timer",
+    "Device and inferred Boost modes",
+    "Boost on temperature chart"
+  ]
+}
