@@ -92,7 +92,19 @@ test.describe("iPhone Crafty service access", () => {
                   "SecurityError"
                 );
               }
-              return getService(uuid);
+              const service = await getService(uuid);
+              const getCharacteristic = service.getCharacteristic.bind(service);
+              service.getCharacteristic = async (characteristicUuid) => {
+                const characteristic =
+                  await getCharacteristic(characteristicUuid);
+                if (String(characteristicUuid).startsWith("00000093-")) {
+                  // The mock starts with heater and Boost bits set.
+                  characteristic.readValue = async () =>
+                    new DataView(new Uint8Array([0x30, 0]).buffer);
+                }
+                return characteristic;
+              };
+              return service;
             };
             return server;
           };
@@ -103,5 +115,11 @@ test.describe("iPhone Crafty service access", () => {
     await page.locator('button:has-text("Connect")').first().click();
     await page.waitForURL(/.*crafty.*/i);
     await expect(page.locator("text=/180/i").first()).toBeVisible();
+    const session = page.getByTestId("crafty-session");
+    await expect(session).toContainText("Boost");
+    await expect(session).toContainText("since connected");
+    await expect(page.locator("svg[role=img] rect title").first()).toHaveText(
+      "Boost"
+    );
   });
 });

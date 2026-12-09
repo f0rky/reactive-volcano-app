@@ -2,6 +2,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  For,
   onCleanup,
   Show,
 } from "solid-js";
@@ -65,6 +66,23 @@ export const TemperatureChart = (props: TemperatureChartProps) => {
     const points = samples();
     const last = points[points.length - 1];
     return last ? [...points, { time: now(), temp: last.temp }] : points;
+  };
+
+  const boostSpans = () => {
+    const points = samples();
+    const spans: Array<{
+      from: number;
+      to: number;
+      kind: "reported" | "inferred";
+    }> = [];
+    for (const [i, point] of points.entries()) {
+      if (!point.boost) continue;
+      const to = Math.min(points[i + 1]?.time ?? now(), point.time + 8_000);
+      const last = spans[spans.length - 1];
+      if (last?.kind === point.boost && last.to === point.time) last.to = to;
+      else spans.push({ from: point.time, to, kind: point.boost });
+    }
+    return spans;
   };
 
   const linePath = () =>
@@ -156,6 +174,35 @@ export const TemperatureChart = (props: TemperatureChartProps) => {
                 <stop offset="1" stop-color="var(--primary)" stop-opacity="0" />
               </linearGradient>
             </defs>
+            <For each={boostSpans()}>
+              {(span) => {
+                const left = () => Math.max(0, x(span.from));
+                const width = () =>
+                  Math.max(0, Math.min(WIDTH, x(span.to)) - left());
+                return (
+                  <rect
+                    x={left()}
+                    y="0"
+                    width={width()}
+                    height={HEIGHT}
+                    fill="var(--primary)"
+                    fill-opacity={span.kind === "reported" ? "0.2" : "0.09"}
+                    stroke={
+                      span.kind === "inferred" ? "var(--primary)" : "none"
+                    }
+                    stroke-opacity="0.4"
+                    stroke-dasharray="3 3"
+                    vector-effect="non-scaling-stroke"
+                  >
+                    <title>
+                      {span.kind === "reported"
+                        ? m.heat_boost()
+                        : m.crafty_likelyBoost()}
+                    </title>
+                  </rect>
+                );
+              }}
+            </For>
             <line
               x1="0"
               x2={WIDTH}

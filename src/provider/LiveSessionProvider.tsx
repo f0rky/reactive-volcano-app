@@ -9,6 +9,11 @@ import {
   useContext,
 } from "solid-js";
 import { deviceLabel } from "../components/AppHeader";
+import {
+  type CraftyReading,
+  type CraftySession,
+  updateCraftySession,
+} from "../devices/crafty/session";
 import { useWakeLock } from "../hooks/utils/useWakeLock";
 import { m } from "../paraglide/messages";
 import { convertCelsiusToFahrenheit } from "../utils/bluetoothUtils";
@@ -37,6 +42,7 @@ export interface LiveReading {
   ready: boolean;
   /** The unit the device shows; °C if unset */
   isCelsius?: boolean;
+  crafty?: Pick<CraftyReading, "offset" | "register" | "remaining">;
 }
 
 export const LIVE_WINDOW_MS = 10 * 60 * 1000;
@@ -45,6 +51,7 @@ const TICK_MS = 2_000;
 interface LiveSession {
   samples: Accessor<TemperatureSample[]>;
   isCelsius: Accessor<boolean>;
+  craftySession: Accessor<CraftySession | undefined>;
 }
 
 const LiveSessionContext = createContext<LiveSession>();
@@ -63,6 +70,8 @@ export const LiveSessionProvider = (props: {
   // connected, and on disconnect deviceInfo is already reset
   const device = untrack(() => deviceLabel(deviceInfo()));
   const [samples, setSamples] = createSignal<TemperatureSample[]>([]);
+  const [craftySession, setCraftySession] = createSignal<CraftySession>();
+  let craftyRun: CraftySession | undefined;
   const isCelsius = () => props.reading().isCelsius ?? true;
   let active: ActiveSession | undefined;
   let previous: LiveReading | undefined;
@@ -100,15 +109,37 @@ export const LiveSessionProvider = (props: {
     const time = Date.now();
 
     const current = reading.current;
+    if (reading.crafty) {
+      craftyRun = updateCraftySession(craftyRun, {
+        ...reading.crafty,
+        time,
+        current,
+        target: reading.target,
+        heating: reading.heating,
+      });
+      setCraftySession(craftyRun);
+    }
+    const mode = craftyRun?.mode;
+    const boost =
+      mode === "boost" || mode === "superboost"
+        ? "reported"
+        : mode === "likely-boost"
+          ? "inferred"
+          : undefined;
     if (isPlausibleTemp(current ?? null)) {
       setSamples((prev) => {
         const recent = prev.filter((s) => time - s.time <= LIVE_WINDOW_MS);
         const last = recent[recent.length - 1];
         // Notifications arrive in bursts; one point per tick is enough
-        if (last && time - last.time < TICK_MS && last.temp === current) {
+        if (
+          last &&
+          time - last.time < TICK_MS &&
+          last.temp === current &&
+          last.boost === boost
+        ) {
           return recent;
         }
-        return [...recent, { time, temp: current as number }];
+        return [...recent, { time, temp: current as number, boost }];
       });
     }
 
@@ -149,7 +180,7 @@ export const LiveSessionProvider = (props: {
   });
 
   return (
-    <LiveSessionContext value={{ samples, isCelsius }}>
+    <LiveSessionContext value={{ samples, isCelsius, craftySession }}>
       {props.children}
     </LiveSessionContext>
   );
@@ -162,6 +193,14 @@ export const useLiveSamples = () => {
     throw new Error("useLiveSamples must be used within LiveSessionProvider");
   }
   return context.samples;
+};
+
+/** Crafty-only session status, kept alive across the device tabs. */
+export const useCraftySession = () => {
+  const context = useContext(LiveSessionContext);
+  if (!context)
+    throw new Error("useCraftySession must be used within LiveSessionProvider");
+  return context.craftySession;
 };
 
 /** Formats a temperature in °C in the unit the connected device shows */

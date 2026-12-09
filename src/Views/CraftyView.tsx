@@ -2,7 +2,6 @@ import { type RouteSectionProps, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { type Component, createEffect, Show } from "solid-js";
 import { BatteryChip } from "../components/BatteryChip";
-import { ShutdownTime } from "../components/crafty/ShutdownTime";
 import { Temperature } from "../components/crafty/Temperature";
 import { DeviceShell } from "../components/DeviceShell";
 import {
@@ -26,7 +25,6 @@ export const CraftyView: Component = () => {
 
   return (
     <>
-      <ShutdownTime />
       <Temperature />
       {/* Find My Device - only Crafty+ */}
       <Show when={isCraftyPlus}>
@@ -67,6 +65,13 @@ const CraftyLiveSession = (props: { children: JSX.Element }) => {
         heating: derived.isHeaterActive(),
         reached: derived.isHeaterActive() && derived.isSetpointReached(),
         ready: state.loaded,
+        crafty: {
+          offset: state.boostTemp,
+          register: state.projectRegister,
+          remaining: derived.isSetpointReached()
+            ? state.autoOffRemaining
+            : null,
+        },
       })}
     >
       {props.children}
