@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "6e04e7d964511d035dfd9c11b106f2ad08194c5c",
+  "sourceCommit": "1f290738049213b086a54d2b5f72397ab9499cd4",
   "features": [
-    "Live base and Boost adjustment during heating",
-    "Armed Auto Boost duration can be edited mid-session",
-    "Shorter app countdown now; native auto-off settings saved after confirmed shutdown"
+    "Auto Boost on by default with remembered opt-out",
+    "One stronger temperature trace inside the Crafty+ Live Session card",
+    "Device auto-off and History unchanged"
   ]
 }
