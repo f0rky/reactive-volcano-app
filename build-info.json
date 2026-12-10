@@ -1,8 +1,7 @@
 {
-  "sourceCommit": "c35033195535ec0cb5a6d24a8d7e0e36c6ece3c5",
+  "sourceCommit": "4193b0660e913299c44a0aed5e20444784cceec0",
   "features": [
-    "Crafty live timer",
-    "Device and inferred Boost modes",
-    "Boost on temperature chart"
+    "iPhone connection skips optional hardware diagnostics",
+    "Crafty session timer and Boost display"
   ]
 }
