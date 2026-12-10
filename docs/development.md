@@ -59,12 +59,13 @@ warm-up ceiling prevents a run from waiting indefinitely. Tap **Boost** to raise
 the target without restarting the app countdown, or **Stop** to end the session.
 In **Settings → Session setup**, adjust the base temperature, Boost offset, automatic
 shutdown and Auto Boost duration (0:30, 1:00, 1:30 or 2:00). For example, select
-a shutdown time of **5:00** with a Boost duration of **2:00**, then enable **Auto
-Boost** in Control and tap **Go**. The target rises with 2:00 left; the Boost
+a shutdown time of **5:00** with a Boost duration of **2:00**, then tap **Go**.
+**Auto Boost** is on by default for eligible sessions; its Control switch can
+turn it off and remembers that choice in the browser (Demo preferences are separate). The target rises with 2:00 left; the Boost
 window includes heating up to the higher target and never delays shutdown.
 Unlike App Boost, the [physical Booster mode](https://www.storz-bickel.com/en-us/amfile/file/download/file/7/#page=52)
 returns to the base target 90 seconds after reaching its higher temperature.
-This optional switch is off when connecting. It uses the earlier app/device countdown
+Auto Boost uses the earlier app/device countdown
 where available, reuses the configured Boost offset and does not stack with manual Boost.
 It is offered when the session is longer than the Boost window and the target has room to rise.
 App Boost uses the existing bounded
@@ -84,7 +85,8 @@ heating after reconnect. Use the physical device button if in doubt.
 
 The Crafty Settings sliders preview locally while dragging and submit the selected
 value on release. Bluetooth writes still use the existing debounced queue. The
-Boost slider stops at the maximum the current base temperature allows.
+Boost slider stops at the maximum the current base temperature allows. Control shows
+one temperature trace behind the gauge; history is unchanged.
 
 ## Scripts
 

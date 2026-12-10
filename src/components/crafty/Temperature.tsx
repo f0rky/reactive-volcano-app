@@ -7,7 +7,6 @@ import { useCraftySession } from "../../provider/LiveSessionProvider";
 import { formatDuration } from "../../utils/heatProgress";
 import { isPlausibleTemp } from "../../utils/sessionHistory";
 import { TriangleAlert } from "../icons";
-import { TemperatureChart } from "../TemperatureChart";
 import { TemperatureDisplay } from "../TemperatureDisplay";
 import { TemperatureGauge } from "../TemperatureGauge";
 import { Alert, AlertDescription } from "../ui/alert";
@@ -46,10 +45,6 @@ export const Temperature = () => {
   const heating = derived.isHeaterActive;
   const mode = () => session()?.mode;
   const appBoost = () => guided.view().mode === "boost";
-  const base = () =>
-    guided.view().mode
-      ? (guided.view().base ?? state.targetTemp)
-      : state.targetTemp;
   const boosted = () =>
     appBoost() ||
     mode() === "boost" ||
@@ -96,7 +91,7 @@ export const Temperature = () => {
     <>
       <section
         aria-label={m.crafty_liveSession()}
-        class="rounded-card border border-primary/20 bg-linear-to-b from-primary-soft to-card p-4 sm:p-5"
+        class="rounded-card border border-primary/30 bg-linear-to-b from-primary-soft to-card p-4 shadow-sm sm:p-5"
       >
         <h1 class="font-semibold text-sm tracking-tight">
           {m.crafty_liveSession()}
@@ -184,14 +179,6 @@ export const Temperature = () => {
       >
         <GuidedSession />
       </Show>
-
-      <TemperatureChart
-        target={base()}
-        targetLabel={m.crafty_baseTarget()}
-        showBoostLegend
-        unit="C"
-        toDisplay={(celsius) => celsius}
-      />
     </>
   );
 };

@@ -30,7 +30,12 @@ test("one Go action starts warm-up, with Boost and verified auto-off", async ({
   await expect(page.getByTestId("crafty-session")).toContainText(
     "195 °C target"
   );
-  await expect(page.getByTestId("crafty-temperature-backdrop")).toBeAttached();
+  const trace = page.getByTestId("crafty-temperature-backdrop");
+  await expect(trace).toHaveCount(1);
+  await expect(trace.locator("circle")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Temperature curve" })
+  ).toHaveCount(0);
   await page.clock.runFor(61_000);
   await expect(
     page.getByText("Session ended. Heater off confirmed.")
@@ -96,8 +101,6 @@ test("a five-minute demo session automatically boosts at 0:30 and ends at 0:00",
   const autoBoost = page.getByRole("switch", {
     name: "Auto Boost · last 0:30",
   });
-  await expect(autoBoost).not.toBeChecked();
-  await autoBoost.press("Space");
   await expect(autoBoost).toBeChecked();
   await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(
@@ -158,7 +161,6 @@ test("mobile Settings holds temperatures and a two-minute Auto Boost for a five-
   await page.clock.runFor(2000);
   await page.getByRole("link", { name: "Control" }).click();
   const enable = page.getByRole("switch", { name: "Auto Boost · last 2:00" });
-  await enable.press("Space");
   await expect(enable).toBeChecked();
   await page.getByRole("button", { name: "Go", exact: true }).click();
   const timer = page.getByTestId("crafty-auto-off");
@@ -383,4 +385,52 @@ test("only writes the new device shutdown setting once the heater is off", async
   await expect.poll(() => writes.includes("61")).toBe(true);
   expect(writes.indexOf("91")).toBeLessThan(writes.indexOf("61"));
   expect(writes.filter((uuid) => uuid === "81")).toHaveLength(1);
+});
+
+test("turning Auto Boost off keeps the Demo at its base target", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
+  const switchControl = page.getByRole("switch", {
+    name: "Auto Boost · last 0:30",
+  });
+  await expect(switchControl).toBeChecked();
+  await switchControl.press("Space");
+  await expect(switchControl).not.toBeChecked();
+  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await page.clock.runFor(45_000);
+  await expect(page.getByTestId("crafty-mode")).toHaveText("Normal");
+  await expect(page.getByTestId("crafty-session")).toContainText(
+    "185 °C target"
+  );
+  await expect(page.getByTestId("crafty-auto-off")).toHaveText(/0:[12][0-9]/);
+  await page.clock.runFor(30_000);
+  await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
+  await expect(switchControl).not.toBeChecked();
+});
+
+test("Auto Boost opt-out is remembered for the device and isolated from Demo", async ({
+  page,
+  bluetoothDevice,
+}) => {
+  await bluetoothDevice("CRAFTY");
+  const connect = () =>
+    page
+      .getByRole("button", { name: /connect/i })
+      .first()
+      .click();
+  const switchControl = page.getByRole("switch", { name: /Auto Boost · last/ });
+  await page.goto("/");
+  await connect();
+  await expect(switchControl).toBeChecked();
+  await switchControl.press("Space");
+  await expect(switchControl).not.toBeChecked();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
+  await expect(switchControl).toBeChecked();
+  await page.getByRole("button", { name: "Exit demo" }).click();
+  await connect();
+  await expect(switchControl).not.toBeChecked();
 });

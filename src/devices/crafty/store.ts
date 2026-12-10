@@ -79,30 +79,40 @@ export const createCraftyStore = (
   };
 
   const [guidedView, setGuidedView] = createSignal<GuidedView>({});
-  const [autoBoost, setAutoBoost] = createSignal(false);
-  const autoBoostKey = "crafty.autoBoostSeconds";
-  const [autoBoostSeconds, setAutoBoostSeconds] = createSignal(() => {
-    if (!driver.simulated) {
-      try {
-        const saved = Number(localStorage.getItem(autoBoostKey));
-        if (isAutoBoostWindow(saved)) return saved;
-      } catch {
-        // Storage may be disabled; settings still work for this connection.
-      }
+  const autoBoostEnabledKey = "crafty.autoBoostEnabled";
+  const autoBoostDurationKey = "crafty.autoBoostSeconds";
+  const readPreference = (key: string) => {
+    if (driver.simulated) return null;
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
     }
-    return DEFAULT_AUTO_BOOST_SECONDS;
+  };
+  const savePreference = (key: string, value: string) => {
+    if (driver.simulated) return;
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // In-memory preferences remain available.
+    }
+  };
+  const [autoBoost, updateAutoBoost] = createSignal(
+    () => readPreference(autoBoostEnabledKey) !== "false"
+  );
+  const setAutoBoost = (enabled: boolean) => {
+    updateAutoBoost(enabled);
+    savePreference(autoBoostEnabledKey, String(enabled));
+  };
+  const [autoBoostSeconds, setAutoBoostSeconds] = createSignal(() => {
+    const saved = Number(readPreference(autoBoostDurationKey));
+    return isAutoBoostWindow(saved) ? saved : DEFAULT_AUTO_BOOST_SECONDS;
   });
   const setAutoBoostWindow = (seconds: number) => {
     if (!isAutoBoostWindow(seconds)) return;
     setAutoBoostSeconds(seconds);
     guided.updateAutoBoost(seconds);
-    if (!driver.simulated) {
-      try {
-        localStorage.setItem(autoBoostKey, String(seconds));
-      } catch {
-        // In-memory preference remains available.
-      }
-    }
+    savePreference(autoBoostDurationKey, String(seconds));
   };
   const [nextAutoOff, setNextAutoOff] = createSignal<number>();
   const writeAutoOff = (seconds: number) => {

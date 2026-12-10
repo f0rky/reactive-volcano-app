@@ -226,7 +226,6 @@
   "crafty_notReported": "Nicht gemeldet",
   "crafty_afterWarmUp": "Nach Aufheizen",
   "crafty_targetNote": "{temperature} °C Soll",
-  "crafty_baseTarget": "Basis-Sollwert",
   "crafty_baseTemperature": "Basistemperatur",
   "demo_try": "Crafty+-Demo starten",
   "demo_label": "Demo",

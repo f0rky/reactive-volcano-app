@@ -21,9 +21,10 @@ test("runs the Crafty demo without Bluetooth and keeps device history separate",
   await page.getByRole("button", { name: "Boost", exact: true }).click();
   await expect(page.getByTestId("crafty-mode")).toHaveText("Boost");
   await expect(page.getByTestId("crafty-auto-off")).not.toHaveText("—");
+  await expect(page.getByTestId("crafty-temperature-backdrop")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Temperature curve" })
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Superboost", exact: true }).click();
   await expect(page.getByTestId("crafty-mode")).toHaveText("Superboost");
   await page.getByRole("button", { name: "Charging", exact: true }).click();

@@ -226,7 +226,6 @@
   "crafty_notReported": "Not reported",
   "crafty_afterWarmUp": "After warm-up",
   "crafty_targetNote": "{temperature} °C target",
-  "crafty_baseTarget": "Base target",
   "crafty_baseTemperature": "Base temperature",
   "demo_try": "Try Crafty+ demo",
   "demo_label": "Demo",
