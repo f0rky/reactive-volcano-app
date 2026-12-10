@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "ee2b13d2f2f174968459e396696873c85495a12f",
+  "sourceCommit": "c4c9107556042008ad3ffffd528c5144a03e6547",
   "features": [
-    "Hardware-free Crafty+ demo with explicit scenarios and isolated history",
-    "On-demand read-only battery diagnostics",
-    "Crafty Live Session panel"
+    "Guided Crafty+ sessions with App Boost and checked heater-off",
+    "Live temperature trace behind the dial",
+    "Hardware-free Crafty+ demo"
   ]
 }
