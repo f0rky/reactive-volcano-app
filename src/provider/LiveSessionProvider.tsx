@@ -66,6 +66,7 @@ export const LiveSessionProvider = (props: {
 }) => {
   const history = useHistory();
   const { deviceInfo } = useBluetooth();
+  const isDemo = untrack(() => deviceInfo().demo === true);
   // A deliberate snapshot: the provider only lives while one device is
   // connected, and on disconnect deviceInfo is already reset
   const device = untrack(() => deviceLabel(deviceInfo()));
@@ -83,7 +84,7 @@ export const LiveSessionProvider = (props: {
       !previous.reached &&
       (previous.current === undefined || previous.current < previous.target);
     previous = reading;
-    if (!wasHeatingUp || !reading.heating || !reading.reached) return;
+    if (isDemo || !wasHeatingUp || !reading.heating || !reading.reached) return;
     const target = isCelsius()
       ? reading.target
       : convertCelsiusToFahrenheit(reading.target);
@@ -161,7 +162,7 @@ export const LiveSessionProvider = (props: {
   };
 
   // Keep the screen on while the device heats, on every tab
-  useWakeLock(() => props.reading().heating);
+  useWakeLock(() => !isDemo && props.reading().heating);
 
   createEffect(
     () => props.reading(),

@@ -132,6 +132,7 @@ export interface CraftyInfo {
 }
 
 export interface CraftyDriver {
+  readonly simulated?: true;
   readonly firmwareVersion: string;
   readonly serialNumber: string;
   readonly isOldFirmware: boolean;

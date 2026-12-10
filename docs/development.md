@@ -42,6 +42,15 @@ The dev server listens on all interfaces (`vite --host`) at port **5173**. `http
 secure context, so Web Bluetooth works there. For another device on your network see
 [Debugging on Android](#debugging-on-android).
 
+## Crafty+ demo mode
+
+Choose **Try Crafty+ demo** on the connection screen without pairing.
+The demo drives the same Control, Settings and History views through a
+simulated driver. Use **Demo scenarios** to jump to standby, target reached,
+Boost, Superboost, charging or fully charged. Temperatures and battery registers are
+synthetic; use hardware to verify any Bluetooth behaviour. Demo history
+and device settings are in memory and discarded on exit.
+
 ## Scripts
 
 | Script | What it does |

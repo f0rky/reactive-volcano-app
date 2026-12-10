@@ -6,6 +6,10 @@ import {
   createSignal,
   useContext,
 } from "solid-js";
+import {
+  type CraftyDemo,
+  createCraftyDemo,
+} from "../devices/crafty/demoDriver";
 import { type CraftyDriver, connectCrafty } from "../devices/crafty/driver";
 import {
   connectVentyVeazy,
@@ -28,6 +32,7 @@ export type DeviceInfo = {
   name: string;
   serialNumber?: string;
   firmwareVersion?: string;
+  demo?: true;
 };
 
 const BluetoothContext =
@@ -209,6 +214,7 @@ const createBluetoothMethods = () => {
   // One driver per device type; the device providers subscribe to them
   const [volcanoDriver, setVolcanoDriver] = createSignal<VolcanoDriver>();
   const [craftyDriver, setCraftyDriver] = createSignal<CraftyDriver>();
+  const [craftyDemo, setCraftyDemo] = createSignal<CraftyDemo>();
   const [ventyVeazyDriver, setVentyVeazyDriver] =
     createSignal<VentyVeazyDriver>();
 
@@ -216,6 +222,7 @@ const createBluetoothMethods = () => {
     const drivers = [volcanoDriver(), craftyDriver(), ventyVeazyDriver()];
     setVolcanoDriver(undefined);
     setCraftyDriver(undefined);
+    setCraftyDemo(undefined);
     setVentyVeazyDriver(undefined);
     await Promise.all(drivers.map((driver) => driver?.dispose()));
   };
@@ -501,6 +508,23 @@ const createBluetoothMethods = () => {
     }
   };
 
+  const startCraftyDemo = () => {
+    const state = connectionState();
+    if (
+      device() ||
+      (state !== ConnectionState.NOT_CONNECTED &&
+        state !== ConnectionState.CONNECTION_FAILED)
+    )
+      return;
+    startAttempt();
+    const demo = createCraftyDemo();
+    setConnectionError(undefined);
+    setCraftyDemo(demo);
+    setCraftyDriver(demo.driver);
+    setDeviceInfo({ type: DeviceType.CRAFTY, name: "Crafty+", demo: true });
+    setConnectionState(ConnectionState.CONNECTED);
+  };
+
   const connect = () => chooseDevice();
 
   /**
@@ -572,6 +596,8 @@ const createBluetoothMethods = () => {
   return {
     connect,
     connectKnownDevice,
+    startCraftyDemo,
+    craftyDemo,
     knownDevice,
     knownDeviceInRange,
     rememberedDevice,

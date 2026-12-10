@@ -109,6 +109,7 @@ export const createCraftyStore = (
     ) {
       const snapshot = {
         condition,
+        ...(driver.simulated ? { simulated: true } : {}),
         capturedAt: new Date().toISOString(),
         firmware: driver.firmwareVersion,
         bleFirmware: state.bleFirmwareVersion,

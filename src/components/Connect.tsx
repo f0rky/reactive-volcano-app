@@ -77,6 +77,7 @@ export const Connect = () => {
   const {
     connect,
     connectKnownDevice,
+    startCraftyDemo,
     knownDevice,
     knownDeviceInRange,
     rememberedDevice,
@@ -326,6 +327,10 @@ export const Connect = () => {
               </Show>
             )}
           </Show>
+
+          <Button variant="outline" class="w-full" onClick={startCraftyDemo}>
+            {m.demo_try()}
+          </Button>
 
           <Show when={isBluetoothSupported() && !connectionError()}>
             <Collapsible class="w-full rounded-2xl border bg-card">

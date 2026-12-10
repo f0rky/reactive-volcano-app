@@ -31,8 +31,10 @@ const DEVICE_TYPE_LABELS: Partial<Record<DeviceType, string>> = {
 };
 
 /** Friendly device name, e.g. "Volcano Hybrid" instead of "S&B VOLCANO H" */
-export const deviceLabel = (device: Pick<DeviceInfo, "type" | "name">) =>
-  DEVICE_TYPE_LABELS[device.type] ?? device.name;
+export const deviceLabel = (
+  device: Pick<DeviceInfo, "type" | "name" | "demo">
+) =>
+  device.demo ? device.name : (DEVICE_TYPE_LABELS[device.type] ?? device.name);
 
 export const ThemeToggle = () => {
   const { isDarkMode, toggleDarkMode } = useDarkMode();
@@ -106,6 +108,11 @@ export const AppHeader = (props: AppHeaderProps) => {
             <BluetoothOff class="text-muted-foreground max-[359px]:size-9" />
           }
         >
+          <Match when={deviceInfo().demo}>
+            <span class="font-bold text-xs" aria-hidden="true">
+              D
+            </span>
+          </Match>
           <Match when={isConnecting()}>
             <LoaderCircle class="animate-spin" />
           </Match>
@@ -122,6 +129,7 @@ export const AppHeader = (props: AppHeaderProps) => {
         </div>
         <div class="flex items-center gap-1.5 text-muted-foreground text-xs">
           <Switch>
+            <Match when={deviceInfo().demo}>{m.demo_label()}</Match>
             <Match when={isConnecting()}>{m.connection_connecting()}</Match>
             <Match when={isConnected()}>
               <span class="size-1.5 shrink-0 rounded-full bg-success" />
@@ -132,7 +140,7 @@ export const AppHeader = (props: AppHeaderProps) => {
       </div>
       {props.trailing}
       <ThemeToggle />
-      <Show when={isConnected()}>
+      <Show when={isConnected() && !deviceInfo().demo}>
         <DisconnectButton />
       </Show>
     </header>
