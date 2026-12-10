@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "b1767ee9a4d6d3680c7c1a3ce96f7cbfbf134460",
+  "sourceCommit": "6e04e7d964511d035dfd9c11b106f2ad08194c5c",
   "features": [
-    "Native Crafty settings sliders with local drag previews",
-    "Bluetooth settings saved on release, including WebKit touch",
-    "Device auto-off and Auto Boost unchanged"
+    "Live base and Boost adjustment during heating",
+    "Armed Auto Boost duration can be edited mid-session",
+    "Shorter app countdown now; native auto-off settings saved after confirmed shutdown"
   ]
 }
