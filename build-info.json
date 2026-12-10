@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "59c8bbef607b5908c13e16ae50eff7e7c0a577ac",
+  "sourceCommit": "581066881ee45cce93a00d2519dc4c6cafe9b172",
   "features": [
-    "Crafty Live Session panel and mobile-first controls",
-    "Mode, elapsed time and device-reported auto-off",
-    "Bluefy maintenance lookups skipped on iOS"
+    "On-demand read-only Crafty battery diagnostics",
+    "Crafty Live Session panel",
+    "Bluefy startup unchanged"
   ]
 }
