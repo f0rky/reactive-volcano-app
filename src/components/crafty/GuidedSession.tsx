@@ -1,131 +1,121 @@
-import { createSignal, For, Match, Show, Switch } from "solid-js";
-import { GUIDED_DURATIONS } from "../../devices/crafty/guidedSession";
+import { Match, Show, Switch } from "solid-js";
+import { Limits } from "../../devices/crafty/protocol";
 import { m } from "../../paraglide/messages";
 import { useCrafty } from "../../provider/CraftyProvider";
-import { formatDuration } from "../../utils/heatProgress";
+import { Power } from "../icons";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
 
 export const GuidedSession = () => {
-  const { guided, state } = useCrafty();
-  const [seconds, setSeconds] = createSignal(90);
-  const [autoBoost, setAutoBoost] = createSignal(false);
+  const { actions, derived, guided, state } = useCrafty();
   const view = guided.view;
+  const active = () => !!view().mode || derived.isHeaterActive();
+  const canBoost = () =>
+    view().mode === "running" &&
+    state.boostTemp > 0 &&
+    (view().base ?? Limits.MAX_TEMP) < Limits.MAX_TEMP;
+  const stop = () => (view().mode ? guided.stop() : actions.toggleHeater());
 
   return (
-    <Show when={guided.supported}>
-      <Card class="grid gap-3 p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold text-sm">{m.guided_title()}</h2>
-          <Show when={view().mode}>
-            <span
-              data-testid="guided-remaining"
-              class="font-semibold text-sm tabular-nums"
-            >
-              {m.guided_endsIn({ time: formatDuration(view().remaining ?? 0) })}
-            </span>
-          </Show>
-        </div>
-        <Show when={!view().mode}>
-          <p class="text-muted-foreground text-xs">{m.guided_help()}</p>
-          <label class="flex flex-wrap items-center justify-between gap-2 text-sm">
-            {m.guided_duration()}
-            <select
-              class="min-h-10 rounded-lg border bg-card px-2 text-base"
-              value={seconds()}
-              onChange={(event) =>
-                setSeconds(Number(event.currentTarget.value))
-              }
-            >
-              <For each={GUIDED_DURATIONS}>
-                {(value) => (
-                  <option value={value}>{formatDuration(value)}</option>
-                )}
-              </For>
-            </select>
-          </label>
-          <label class="flex items-center gap-2 py-1 text-sm">
-            <input
-              type="checkbox"
-              checked={autoBoost()}
-              disabled={state.boostTemp <= 0}
-              onChange={(event) => setAutoBoost(event.currentTarget.checked)}
-            />
-            {m.guided_autoBoost()}
-          </label>
+    <section class="grid gap-2.5">
+      <Show
+        when={active()}
+        fallback={
           <Button
-            variant="soft"
-            disabled={!guided.canStart()}
-            onClick={() => void guided.start(seconds(), autoBoost())}
+            size="lg"
+            class="w-full"
+            disabled={!state.loaded || (guided.supported && !guided.canStart())}
+            onClick={() =>
+              void (guided.supported ? guided.start() : actions.toggleHeater())
+            }
           >
-            {m.guided_start()}
+            <Power />
+            {m.guided_go()}
           </Button>
-        </Show>
-        <Show when={view().mode}>
-          <p class="text-muted-foreground text-xs" role="status">
-            <Switch>
-              <Match when={view().mode === "starting"}>
-                {m.guided_starting()}
-              </Match>
-              <Match when={view().mode === "running"}>
-                {m.guided_running()}
-              </Match>
-              <Match when={view().mode === "boosting"}>
-                {m.guided_boosting()}
-              </Match>
-              <Match when={view().mode === "boost"}>
-                {m.guided_appBoost()}
-              </Match>
-              <Match when={view().mode === "stopping"}>
-                {m.guided_stopping()}
-              </Match>
-            </Switch>
-          </p>
-          <div class="flex flex-wrap gap-2">
+        }
+      >
+        <div class="flex gap-2.5">
+          <Button
+            variant="outline"
+            size="lg"
+            class="min-w-0 flex-1"
+            disabled={view().mode === "stopping" || !state.loaded}
+            onClick={() => void stop()}
+          >
+            <Power />
+            {view().mode === "stopping" ? m.guided_stopping() : m.guided_stop()}
+          </Button>
+          <Show when={guided.supported}>
             <Button
               variant="soft"
-              disabled={
-                view().mode !== "running" ||
-                state.boostTemp <= 0 ||
-                (view().base ?? 210) >= 210
-              }
+              size="lg"
+              class="min-w-0 flex-1"
+              aria-label={m.guided_boostNow()}
+              disabled={!canBoost()}
               onClick={() => void guided.boost()}
             >
-              {m.guided_boostNow()}
+              {view().mode === "boost" ? m.guided_appBoost() : m.heat_boost()}
             </Button>
-            <Button
-              variant="outline"
-              disabled={view().mode === "stopping"}
-              onClick={() => void guided.stop()}
-            >
-              {m.guided_stop()}
-            </Button>
-          </div>
-        </Show>
-        <Show when={view().notice}>
-          <p class="rounded-lg border px-3 py-2 text-sm" role="status">
-            <Switch>
-              <Match when={view().notice === "finished"}>
-                {m.guided_finished()}
-              </Match>
-              <Match when={view().notice === "failed"}>
-                {m.guided_failed()}
-              </Match>
-              <Match when={view().notice === "already-on"}>
-                {m.guided_alreadyOn()}
-              </Match>
-              <Match when={view().notice === "unconfirmed"}>
-                {m.guided_unconfirmed()}
-              </Match>
-              <Match when={view().notice === "restore"}>
-                {m.guided_restore({
-                  temperature: view().base ?? state.targetTemp,
-                })}
-              </Match>
-            </Switch>
+          </Show>
+        </div>
+      </Show>
+
+      <Switch>
+        <Match when={view().mode === "starting"}>
+          <p class="text-muted-foreground text-xs" role="status">
+            {m.guided_starting()}
           </p>
-        </Show>
-      </Card>
-    </Show>
+        </Match>
+        <Match when={view().mode === "boosting"}>
+          <p class="text-muted-foreground text-xs" role="status">
+            {m.guided_boosting()}
+          </p>
+        </Match>
+        <Match
+          when={
+            guided.supported &&
+            derived.isHeaterActive() &&
+            !view().mode &&
+            view().notice !== "unconfirmed"
+          }
+        >
+          <p class="text-muted-foreground text-xs">{m.guided_useGo()}</p>
+        </Match>
+        <Match
+          when={
+            state.loaded &&
+            guided.supported &&
+            !guided.hasAutoOff() &&
+            !active()
+          }
+        >
+          <p class="text-muted-foreground text-xs">{m.guided_noAutoOff()}</p>
+        </Match>
+        <Match when={view().mode && view().mode !== "stopping"}>
+          <p class="text-muted-foreground text-xs">{m.guided_help()}</p>
+        </Match>
+      </Switch>
+      <Show when={view().notice && (view().notice !== "finished" || !active())}>
+        <p class="rounded-lg border px-3 py-2 text-sm" role="status">
+          <Switch>
+            <Match when={view().notice === "finished"}>
+              {m.guided_finished()}
+            </Match>
+            <Match when={view().notice === "failed"}>{m.guided_failed()}</Match>
+            <Match when={view().notice === "already-on"}>
+              {m.guided_alreadyOn()}
+            </Match>
+            <Match when={view().notice === "unconfirmed"}>
+              {m.guided_unconfirmed()}
+            </Match>
+            <Match when={view().notice === "restore"}>
+              {m.guided_restore({
+                temperature: view().base ?? state.targetTemp,
+              })}
+            </Match>
+            <Match when={view().notice === "saving"}>{m.guided_saving()}</Match>
+          </Switch>
+        </p>
+      </Show>
+    </section>
   );
 };

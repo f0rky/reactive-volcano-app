@@ -56,10 +56,10 @@ test.describe("Crafty Gerät - Steuerung", () => {
     await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
     await expect(page.getByTestId("crafty-elapsed")).toHaveText("—");
     await expect(page.getByTestId("crafty-auto-off")).toHaveText("—");
-    const start = page.getByRole("button", { name: "Turn heater on" });
+    const start = page.getByRole("button", { name: "Go", exact: true });
     await expect(start).toBeEnabled();
     await start.click();
-    const stop = page.getByRole("button", { name: "Turn heater off" });
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
     await expect(stop).toBeEnabled();
     await expect(page.getByTestId("crafty-mode")).toHaveText("Normal");
     await stop.click();
@@ -235,7 +235,7 @@ test.describe("iPhone Crafty service access", () => {
     await expect(session).toContainText("195 °C target");
     await expect(page.getByTestId("crafty-auto-off")).toHaveText("1:30");
     await expect(
-      page.getByRole("button", { name: "Turn heater off" })
+      page.getByRole("button", { name: "Stop", exact: true })
     ).toBeInViewport();
     await expect(session).toBeInViewport();
     expect(

@@ -2,7 +2,13 @@ import { Limits } from "./protocol";
 
 export type GuidedCommand = "start" | "stop" | "target";
 type Mode = "starting" | "running" | "boosting" | "boost" | "stopping";
-type Notice = "finished" | "failed" | "unconfirmed" | "restore" | "already-on";
+type Notice =
+  | "finished"
+  | "failed"
+  | "unconfirmed"
+  | "restore"
+  | "already-on"
+  | "saving";
 
 export interface GuidedView {
   mode?: Mode;
@@ -28,9 +34,8 @@ export interface GuidedPort {
   report: (view: GuidedView) => void;
 }
 
-export const GUIDED_DURATIONS = [60, 90, 120, 180] as const;
 const COMMAND_TIMEOUT_MS = 3_500;
-const BOOST_WINDOW_MS = 30_000;
+const WARMUP_LIMIT_MS = 120_000;
 
 const bounded = async <T>(operation: Promise<T>): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,7 +62,7 @@ export const createGuidedSession = (port: GuidedPort) => {
   type Run = {
     mode: Mode;
     deadline: number;
-    autoBoost: boolean;
+    countdownStarted: boolean;
     offset: number;
     base?: number;
     boostTarget?: number;
@@ -72,7 +77,9 @@ export const createGuidedSession = (port: GuidedPort) => {
       mode: run.mode,
       base: run.base,
       boostTarget: run.boostTarget,
-      remaining: Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000)),
+      remaining: run.countdownStarted
+        ? Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000))
+        : undefined,
     });
   const valid = (run: Run) =>
     current === run &&
@@ -165,18 +172,20 @@ export const createGuidedSession = (port: GuidedPort) => {
     }
   };
 
-  const start = async (seconds: number, autoBoost: boolean, offset: number) => {
+  const start = async (seconds: number, offset: number) => {
     if (
       current ||
       locked ||
       !port.visible() ||
-      !GUIDED_DURATIONS.some((value) => value === seconds)
+      !Number.isInteger(seconds) ||
+      seconds < Limits.MIN_AUTO_OFF ||
+      seconds > Limits.MAX_AUTO_OFF
     )
       return;
     const run: Run = {
       mode: "starting",
-      deadline: Date.now() + seconds * 1000,
-      autoBoost,
+      deadline: Date.now() + WARMUP_LIMIT_MS,
+      countdownStarted: false,
       offset: Math.min(Limits.MAX_BOOST, Math.max(0, Math.round(offset))),
       startIssued: false,
       boostIssued: false,
@@ -184,18 +193,22 @@ export const createGuidedSession = (port: GuidedPort) => {
     current = run;
     report(run);
     run.timer = setInterval(() => {
+      if (current !== run || run.mode === "stopping") return;
       if (!valid(run)) {
-        void stop();
+        void stop(
+          port.visible() && !run.countdownStarted ? "failed" : "finished"
+        );
         return;
       }
       if (
-        run.autoBoost &&
-        run.mode === "running" &&
-        port.atTarget() &&
-        run.deadline - Date.now() <= BOOST_WINDOW_MS &&
-        run.offset > 0
+        !run.countdownStarted &&
+        (run.mode === "running" || run.mode === "boost") &&
+        port.atTarget()
       ) {
-        void boost();
+        // Match the device's timer: warm-up doesn't count. Never restart
+        // this deadline when App Boost changes the target.
+        run.countdownStarted = true;
+        run.deadline = Date.now() + seconds * 1000;
       }
       report(run);
     }, 250);

@@ -89,7 +89,9 @@ export const createCraftyStore = (
     },
     write: driver.guidedWrite,
     visible: () => !document.hidden || driver.simulated === true,
-    atTarget: () => isSetpointReached(state.statusRegister2),
+    atTarget: () =>
+      isSetpointReached(state.statusRegister2) &&
+      state.currentTemp >= state.targetTemp - 2,
     report: setGuidedView,
   });
   const stopOnHide = () => {
@@ -124,19 +126,26 @@ export const createCraftyStore = (
     state.autoOffCountdown !== null &&
     state.autoOffCountdown >= Limits.MIN_AUTO_OFF &&
     state.autoOffCountdown <= Limits.MAX_AUTO_OFF;
-  const startGuided = (seconds: number, autoBoost: boolean) => {
+  const startGuided = () => {
+    const seconds = state.autoOffCountdown;
     if (
       !state.loaded ||
       !driver.canGuide ||
       guidedView().mode ||
       isHeaterActive(state.projectRegister) ||
       !validDeviceAutoOff() ||
+      seconds === null
+    )
+      return;
+    if (
       writer.isHeld("targetTemp") ||
       writer.isHeld("boostTemp") ||
       writer.isHeld("autoOffCountdown")
-    )
+    ) {
+      setGuidedView({ notice: "saving" });
       return;
-    return guided.start(seconds, autoBoost, state.boostTemp);
+    }
+    return guided.start(seconds, state.boostTemp);
   };
 
   // Subscribe before starting so the initial reads arrive
@@ -324,6 +333,7 @@ export const createCraftyStore = (
     guided: {
       view: guidedView,
       supported: driver.canGuide,
+      hasAutoOff: validDeviceAutoOff,
       canStart: () =>
         state.loaded &&
         validDeviceAutoOff() &&

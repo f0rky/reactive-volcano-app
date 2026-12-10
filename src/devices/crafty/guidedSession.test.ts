@@ -14,6 +14,7 @@ const fixture = () => {
   let visible = true;
   let view: GuidedView = {};
   let allowStop = true;
+  let atTarget = false;
   const writes: (GuidedCommand | number)[] = [];
   const run = createGuidedSession({
     read: async () => ({ heating, target }),
@@ -32,12 +33,15 @@ const fixture = () => {
     report: (next) => {
       view = next;
     },
-    atTarget: () => true,
+    atTarget: () => atTarget,
   });
   return {
     run,
     writes,
     value: () => view,
+    reached: () => {
+      atTarget = true;
+    },
     loseVisibility: () => {
       visible = false;
     },
@@ -47,23 +51,40 @@ const fixture = () => {
   };
 };
 
-it("uses the configured offset in the final 30 seconds and restores base only after confirmed off", async () => {
-  const { run, writes, value } = fixture();
-  const started = run.start(60, true, 10);
+it("starts auto-off after warm-up and Boost does not restart it", async () => {
+  const { run, writes, value, reached } = fixture();
+  const started = run.start(30, 10);
   await vi.advanceTimersByTimeAsync(300);
   await started;
   expect(value().mode).toBe("running");
-  await vi.advanceTimersByTimeAsync(29_700);
+  await vi.advanceTimersByTimeAsync(19_700);
+  expect(value().remaining).toBeUndefined();
+  expect(writes).toEqual(["start"]);
+  reached();
+  await vi.advanceTimersByTimeAsync(10_250);
+  expect(value().remaining).toBe(20);
+  await run.boost();
   expect(value().mode).toBe("boost");
+  expect(value().remaining).toBe(20);
   expect(writes).toEqual(["start", 195]);
-  await vi.advanceTimersByTimeAsync(30_300);
+  await vi.advanceTimersByTimeAsync(20_300);
   expect(writes).toEqual(["start", 195, "stop", 185]);
   expect(value().notice).toBe("finished");
 });
 
+it("ends a run if it never reaches temperature", async () => {
+  const { run, writes, value } = fixture();
+  const started = run.start(60, 10);
+  await vi.advanceTimersByTimeAsync(300);
+  await started;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(writes).toEqual(["start", "stop"]);
+  expect(value().notice).toBe("failed");
+});
+
 it("tries to stop rather than boosting after the app is hidden", async () => {
   const { run, writes, value, loseVisibility } = fixture();
-  const started = run.start(60, true, 10);
+  const started = run.start(60, 10);
   await vi.advanceTimersByTimeAsync(300);
   await started;
   loseVisibility();
@@ -74,7 +95,7 @@ it("tries to stop rather than boosting after the app is hidden", async () => {
 
 it("does not restore a target or retry start when heater off is unconfirmed", async () => {
   const { run, writes, value, ignoreStop } = fixture();
-  const started = run.start(60, false, 10);
+  const started = run.start(60, 10);
   await vi.advanceTimersByTimeAsync(300);
   await started;
   await run.boost();
@@ -83,7 +104,7 @@ it("does not restore a target or retry start when heater off is unconfirmed", as
   await vi.advanceTimersByTimeAsync(700);
   await ended;
   expect(value().notice).toBe("unconfirmed");
-  await run.start(60, true, 10);
+  await run.start(60, 10);
   expect(writes).toEqual(["start", 195, "stop"]);
 });
 
@@ -104,7 +125,7 @@ it("invalidates a queued start command when the user cancels", async () => {
       view = next;
     },
   });
-  const starting = run.start(60, true, 10);
+  const starting = run.start(60, 10);
   await vi.advanceTimersByTimeAsync(1);
   expect(queuedStart?.()).toBe(true);
   const stopped = run.stop();

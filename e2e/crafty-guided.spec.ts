@@ -1,41 +1,61 @@
 import { expect, test } from "./helpers/fixtures";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-test("guided demo runs from warm-up to app boost and confirmed auto-off", async ({
+test("one Go action starts warm-up, with Boost and verified auto-off", async ({
   page,
 }) => {
   await page.clock.install();
   await page.goto("/");
   await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
+  const go = page.getByRole("button", { name: "Go", exact: true });
+  const boost = page.getByRole("button", { name: "Boost temperature" });
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
   const mode = page.getByTestId("crafty-mode");
+  const timer = page.getByTestId("crafty-auto-off");
   await expect(mode).toHaveText("Standby");
-  await page
-    .getByRole("combobox", { name: /Session length/i })
-    .selectOption("60");
-  await page.getByRole("checkbox", { name: /final 30 seconds/ }).check();
-  await page.getByRole("button", { name: "Start guided session" }).click();
-  await expect(page.getByRole("button", { name: "Boost now" })).toBeEnabled();
+  await expect(go).toBeEnabled();
+  await expect(boost).toHaveCount(0);
+  await expect(
+    page.getByRole("combobox", { name: /Session length/i })
+  ).toHaveCount(0);
+  await go.click();
+  await expect(stop).toBeEnabled();
+  await expect(boost).toBeEnabled();
   await expect(mode).toHaveText("Normal");
-  await page.clock.runFor(31_000);
+  await expect(timer).toHaveText("—");
+  await page.clock.runFor(11_000);
+  await expect(timer).not.toHaveText("—");
+  await boost.click();
   await expect(mode).toHaveText("App Boost");
   await expect(page.getByTestId("crafty-session")).toContainText(
     "195 °C target"
   );
   await expect(page.getByTestId("crafty-temperature-backdrop")).toBeAttached();
-  await page.clock.runFor(30_000);
+  await page.clock.runFor(61_000);
   await expect(
     page.getByText("Session ended. Heater off confirmed.")
   ).toBeVisible();
   await expect(mode).toHaveText("Standby");
+  await expect(go).toBeEnabled();
 
-  await page.getByRole("checkbox", { name: /final 30 seconds/ }).uncheck();
-  await page.getByRole("button", { name: "Start guided session" }).click();
-  await page.getByRole("button", { name: "Boost now" }).click();
+  await go.click();
+  await boost.click();
   await expect(mode).toHaveText("App Boost");
-  await page.getByRole("button", { name: "End session" }).click();
+  await stop.click();
   await expect(mode).toHaveText("Standby");
   await expect(
     page.getByText("Session ended. Heater off confirmed.")
+  ).toBeVisible();
+
+  // A demo scenario can behave like switching on the physical heater.
+  await page.getByText("Demo scenarios", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "At temperature", exact: true })
+    .click();
+  await expect(stop).toBeEnabled();
+  await expect(boost).toBeDisabled();
+  await expect(
+    page.getByText("To use App Boost, stop here and tap Go.")
   ).toBeVisible();
 });
 
@@ -51,10 +71,10 @@ test("existing Crafty write and read path can start, boost and stop", async ({
     .click();
   const mode = page.getByTestId("crafty-mode");
   await expect(mode).toHaveText("Standby");
-  await page.getByRole("button", { name: "Start guided session" }).click();
-  await page.getByRole("button", { name: "Boost now" }).click();
+  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await page.getByRole("button", { name: "Boost temperature" }).click();
   await expect(mode).toHaveText("App Boost");
-  await page.getByRole("button", { name: "End session" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(
     page.getByText("Session ended. Heater off confirmed.")
   ).toBeVisible();

@@ -15,7 +15,7 @@ test("runs the Crafty demo without Bluetooth and keeps device history separate",
   await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
   await expect(page.getByRole("button", { name: "Exit demo" })).toBeVisible();
   await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
-  await page.getByRole("button", { name: "Turn heater on" }).click();
+  await page.getByRole("button", { name: "Go", exact: true }).click();
   await expect(page.getByTestId("crafty-mode")).toHaveText("Normal");
   await page.getByText("Demo scenarios", { exact: true }).click();
   await page.getByRole("button", { name: "Boost", exact: true }).click();

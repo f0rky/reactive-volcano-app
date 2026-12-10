@@ -6,13 +6,12 @@ import { useCrafty } from "../../provider/CraftyProvider";
 import { useCraftySession } from "../../provider/LiveSessionProvider";
 import { formatDuration } from "../../utils/heatProgress";
 import { isPlausibleTemp } from "../../utils/sessionHistory";
-import { Power, TriangleAlert } from "../icons";
+import { TriangleAlert } from "../icons";
 import { TemperatureChart } from "../TemperatureChart";
 import { OffsetStepper, TargetStepper } from "../TemperatureControls";
 import { TemperatureDisplay } from "../TemperatureDisplay";
 import { TemperatureGauge } from "../TemperatureGauge";
 import { Alert, AlertDescription } from "../ui/alert";
-import { Button } from "../ui/button";
 import { GuidedSession } from "./GuidedSession";
 import { TemperatureBackdrop } from "./TemperatureBackdrop";
 
@@ -83,7 +82,12 @@ export const Temperature = () => {
           )
         );
   };
-  const remaining = () => session()?.remaining;
+  const remaining = () => {
+    const app = guided.view().remaining;
+    const device = session()?.remaining;
+    if (app === undefined) return device;
+    return device == null ? app : Math.min(app, device);
+  };
   const effectiveTarget = () => session()?.effectiveTarget;
   // An "unknown" marker from the device must not show up as a temperature
   const currentTemp = () =>
@@ -179,25 +183,8 @@ export const Temperature = () => {
           </Alert>
         }
       >
-        <Button
-          size="lg"
-          variant={heating() ? "outline" : "default"}
-          class="min-h-12 w-full"
-          disabled={
-            !state.loaded ||
-            guided.view().mode === "stopping" ||
-            (guided.view().notice === "unconfirmed" && !heating())
-          }
-          onClick={() => actions.toggleHeater()}
-        >
-          <Power />
-          {guided.view().mode || heating()
-            ? m.crafty_turnHeaterOff()
-            : m.crafty_turnHeaterOn()}
-        </Button>
+        <GuidedSession />
       </Show>
-
-      <GuidedSession />
 
       <TargetStepper
         label={m.crafty_baseTemperature()}
