@@ -687,6 +687,28 @@ export async function mockBluetooth(
                             }, 20);
                             return;
                           }
+                          // Update the same buffer that the initial
+                          // Crafty project-register notification reads.
+                          const heaterOn =
+                            "00000081-4c45-4b43-4942-265a524f5453";
+                          const heaterOff =
+                            "00000091-4c45-4b43-4942-265a524f5453";
+                          if (charUuid === heaterOn || charUuid === heaterOff) {
+                            const registers =
+                              config.services[
+                                "00000003-4c45-4b43-4942-265a524f5453"
+                              ];
+                            const register =
+                              registers?.characteristics[
+                                "00000093-4c45-4b43-4942-265a524f5453"
+                              ]?.value;
+                            if (register) {
+                              register[0] =
+                                charUuid === heaterOn
+                                  ? register[0] | 0x10
+                                  : register[0] & ~0x10;
+                            }
+                          }
                           // Update internal value
                           if (value instanceof ArrayBuffer) {
                             charConfig.value = new Uint8Array(value);
