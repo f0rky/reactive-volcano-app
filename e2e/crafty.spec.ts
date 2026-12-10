@@ -50,6 +50,29 @@ test.describe("Crafty Gerät - Steuerung", () => {
     await page.waitForURL(/.*crafty.*/i, { timeout: 10000 });
   });
 
+  test("shows an idle session without suggesting a shutdown time", async ({
+    page,
+  }) => {
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
+    await expect(page.getByTestId("crafty-elapsed")).toHaveText("—");
+    await expect(page.getByTestId("crafty-auto-off")).toHaveText("—");
+    const start = page.getByRole("button", { name: "Turn heater on" });
+    await expect(start).toBeEnabled();
+    await start.click();
+    const stop = page.getByRole("button", { name: "Turn heater off" });
+    await expect(stop).toBeEnabled();
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Normal");
+    await stop.click();
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
+    await expect(
+      page.getByRole("button", { name: "Find My Device" })
+    ).toHaveCount(0);
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(
+      page.getByRole("button", { name: "Find My Device" })
+    ).toBeVisible();
+  });
+
   test("sollte Heizungssteuerung anzeigen", async ({ page }) => {
     // Crafty zeigt "Crafty" Text und einen Button mit Fire-Icon
     await expect(page.locator("text=/crafty/i").first()).toBeVisible({
@@ -63,6 +86,9 @@ test.describe("Crafty Gerät - Steuerung", () => {
 test.describe("iPhone Crafty service access", () => {
   test.use({
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
   });
 
   test("connects with name-only filters even when diagnostics and factory-reset lookups hang", async ({
@@ -109,6 +135,11 @@ test.describe("iPhone Crafty service access", () => {
                   characteristic.readValue = async () =>
                     new DataView(new Uint8Array([0x30, 0]).buffer);
                 }
+                if (String(characteristicUuid).startsWith("000001c3-")) {
+                  // Device reports the setpoint reached so auto-off is active.
+                  characteristic.readValue = async () =>
+                    new DataView(new Uint8Array([0x04, 0]).buffer);
+                }
                 return characteristic;
               };
               return service;
@@ -126,8 +157,17 @@ test.describe("iPhone Crafty service access", () => {
     await expect(page.getByText(/Crafty setup:/)).toHaveCount(0);
     await expect(page.locator("text=/180/i").first()).toBeVisible();
     const session = page.getByTestId("crafty-session");
-    await expect(session).toContainText("Boost");
-    await expect(session).toContainText("since connected");
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Boost");
+    await expect(session).toContainText("Since connected");
+    await expect(session).toContainText("195 °C target");
+    await expect(page.getByTestId("crafty-auto-off")).toHaveText("1:30");
+    await expect(
+      page.getByRole("button", { name: "Turn heater off" })
+    ).toBeInViewport();
+    await expect(session).toBeInViewport();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBe(320);
     await expect(page.locator("svg[role=img] rect title").first()).toHaveText(
       "Boost"
     );

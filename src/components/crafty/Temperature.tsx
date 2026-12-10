@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import { Limits } from "../../devices/crafty/protocol";
+import { cn } from "../../lib/utils";
 import { m } from "../../paraglide/messages";
 import { useCrafty } from "../../provider/CraftyProvider";
 import { useCraftySession } from "../../provider/LiveSessionProvider";
@@ -7,19 +8,48 @@ import { formatDuration } from "../../utils/heatProgress";
 import { isPlausibleTemp } from "../../utils/sessionHistory";
 import { Power, TriangleAlert } from "../icons";
 import { TemperatureChart } from "../TemperatureChart";
-import {
-  OffsetStepper,
-  TargetStepper,
-  ToggleTile,
-} from "../TemperatureControls";
+import { OffsetStepper, TargetStepper } from "../TemperatureControls";
 import { TemperatureDisplay } from "../TemperatureDisplay";
 import { TemperatureGauge } from "../TemperatureGauge";
 import { Alert, AlertDescription } from "../ui/alert";
+import { Button } from "../ui/button";
+
+const SessionStat = (props: {
+  label: string;
+  value: string;
+  note?: string;
+  accent?: boolean;
+  testId: string;
+}) => (
+  <div class="min-w-0 px-2.5 first:pl-0 last:pr-0 sm:px-4">
+    <dt class="text-muted-foreground text-xs">{props.label}</dt>
+    <dd
+      class={cn(
+        "mt-1 break-words font-semibold text-[15px] leading-tight tabular-nums sm:text-base",
+        props.accent && "text-primary"
+      )}
+      data-testid={props.testId}
+    >
+      {props.value}
+    </dd>
+    <Show when={props.note}>
+      <dd class="mt-1 break-words text-[11px] text-muted-foreground leading-tight">
+        {props.note}
+      </dd>
+    </Show>
+  </div>
+);
 
 export const Temperature = () => {
   const { state, actions, derived, isOldFirmware } = useCrafty();
   const session = useCraftySession();
+  const heating = derived.isHeaterActive;
+  const mode = () => session()?.mode;
+  const boosted = () =>
+    mode() === "boost" || mode() === "superboost" || mode() === "likely-boost";
   const modeLabel = () => {
+    if (!state.loaded || (heating() && !session())) return "—";
+    if (!heating()) return m.crafty_standby();
     switch (session()?.mode) {
       case "boost":
         return m.heat_boost();
@@ -33,64 +63,120 @@ export const Temperature = () => {
   };
   const duration = () => {
     const current = session();
-    if (!current || current.startedAt === null) return "";
-    const time = formatDuration(
-      Math.max(0, Math.floor((current.sampledAt - current.startedAt) / 1000))
-    );
-    return current.sinceConnected
-      ? m.crafty_sinceConnected({ time })
-      : m.crafty_elapsed({ time });
+    return !heating() || current?.startedAt == null
+      ? "—"
+      : formatDuration(
+          Math.max(
+            0,
+            Math.floor((current.sampledAt - current.startedAt) / 1000)
+          )
+        );
   };
+  const remaining = () => session()?.remaining;
+  const effectiveTarget = () => session()?.effectiveTarget;
   // An "unknown" marker from the device must not show up as a temperature
   const currentTemp = () =>
     isPlausibleTemp(state.currentTemp) ? state.currentTemp : undefined;
 
   return (
     <>
-      <TemperatureGauge
-        current={currentTemp()}
-        target={state.targetTemp}
-        min={Limits.MIN_TEMP}
-        max={Limits.MAX_TEMP}
-        heating={derived.isHeaterActive()}
-        reached={derived.isSetpointReached()}
-        minLabel={`${Limits.MIN_TEMP}°`}
-        maxLabel={`${Limits.MAX_TEMP}°`}
-        targetLabel={`${state.targetTemp} °C`}
+      <section
+        aria-label={m.crafty_liveSession()}
+        class="rounded-card border border-primary/20 bg-linear-to-b from-primary-soft to-card p-4 sm:p-5"
       >
-        <TemperatureDisplay
-          value={currentTemp() ?? state.targetTemp}
-          unit="C"
-          raisedUnit
-        />
-      </TemperatureGauge>
+        <h1 class="font-semibold text-sm tracking-tight">
+          {m.crafty_liveSession()}
+        </h1>
+        <TemperatureGauge
+          compact
+          current={currentTemp()}
+          target={state.targetTemp}
+          min={Limits.MIN_TEMP}
+          max={Limits.MAX_TEMP}
+          heating={heating()}
+          reached={heating() && derived.isSetpointReached()}
+          minLabel={`${Limits.MIN_TEMP}°`}
+          maxLabel={`${Limits.MAX_TEMP}°`}
+          targetLabel={`${state.targetTemp} °C`}
+        >
+          <TemperatureDisplay
+            value={currentTemp() ?? state.targetTemp}
+            unit="C"
+            raisedUnit
+          />
+        </TemperatureGauge>
 
-      <Show when={session()?.startedAt != null}>
-        <div
-          class="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border bg-card px-4 py-3 text-xs tabular-nums"
+        <dl
+          class="mt-3 grid grid-cols-3 divide-x border-t border-border/75 pt-3"
           data-testid="crafty-session"
         >
-          <span class="font-semibold text-primary">{modeLabel()}</span>
-          <Show when={session()?.effectiveTarget}>
-            {(target) => (
-              <span>
-                {m.chart_target()} {target()} °C
-              </span>
-            )}
-          </Show>
-          <span>{duration()}</span>
-          <Show when={session()?.remaining}>
-            {(remaining) => (
-              <span>
-                {m.device_shutdownIn({ time: formatDuration(remaining()) })}
-              </span>
-            )}
-          </Show>
-        </div>
+          <SessionStat
+            label={m.crafty_modeLabel()}
+            value={modeLabel()}
+            accent={boosted()}
+            note={
+              heating() && effectiveTarget() != null
+                ? m.crafty_targetNote({
+                    temperature: effectiveTarget() ?? state.targetTemp,
+                  })
+                : undefined
+            }
+            testId="crafty-mode"
+          />
+          <SessionStat
+            label={m.crafty_elapsedLabel()}
+            value={duration()}
+            note={
+              session()?.sinceConnected
+                ? m.crafty_sinceConnectedNote()
+                : undefined
+            }
+            testId="crafty-elapsed"
+          />
+          <SessionStat
+            label={m.crafty_autoOffLabel()}
+            value={
+              !heating() || remaining() == null
+                ? "—"
+                : formatDuration(remaining() ?? 0)
+            }
+            note={
+              heating() && remaining() == null
+                ? derived.isSetpointReached()
+                  ? m.crafty_notReported()
+                  : m.crafty_afterWarmUp()
+                : undefined
+            }
+            testId="crafty-auto-off"
+          />
+        </dl>
+      </section>
+
+      <Show
+        when={!isOldFirmware}
+        fallback={
+          <Alert class="rounded-card">
+            <TriangleAlert />
+            <AlertDescription class="text-xs">
+              {m.crafty_oldHeaterUnavailable()}
+            </AlertDescription>
+          </Alert>
+        }
+      >
+        <Button
+          size="lg"
+          variant={heating() ? "outline" : "default"}
+          class="min-h-12 w-full"
+          disabled={!state.loaded}
+          onClick={() => actions.toggleHeater()}
+        >
+          <Power />
+          {heating() ? m.crafty_turnHeaterOff() : m.crafty_turnHeaterOn()}
+        </Button>
       </Show>
 
       <TargetStepper
-        label={m.temperature_target()}
+        label={m.crafty_baseTemperature()}
         onDecrease={() => actions.setTargetTemp(state.targetTemp - 1)}
         onIncrease={() => actions.setTargetTemp(state.targetTemp + 1)}
         canDecrease={state.targetTemp > Limits.MIN_TEMP}
@@ -99,36 +185,18 @@ export const Temperature = () => {
         <TemperatureDisplay value={state.targetTemp} unit="C" />
       </TargetStepper>
 
-      <div class="grid grid-cols-2 gap-3">
-        <Show
-          when={!isOldFirmware}
-          fallback={
-            <Alert class="rounded-card">
-              <TriangleAlert />
-              <AlertDescription class="text-xs">
-                {m.crafty_oldHeaterUnavailable()}
-              </AlertDescription>
-            </Alert>
-          }
-        >
-          <ToggleTile
-            label={m.heat_heater()}
-            status={derived.isHeaterActive() ? m.common_on() : m.common_off()}
-            icon={Power}
-            pressed={derived.isHeaterActive()}
-            onToggle={actions.toggleHeater}
-          />
-        </Show>
-        <OffsetStepper
-          label={m.temperature_boostOffset()}
-          value={`+${state.boostTemp}°`}
-          onDecrease={() => actions.setBoostTemp(state.boostTemp - 1)}
-          onIncrease={() => actions.setBoostTemp(state.boostTemp + 1)}
-        />
-      </div>
+      <OffsetStepper
+        label={m.temperature_boostOffset()}
+        value={`+${state.boostTemp}°`}
+        onDecrease={() => actions.setBoostTemp(state.boostTemp - 1)}
+        onIncrease={() => actions.setBoostTemp(state.boostTemp + 1)}
+        active={boosted()}
+      />
 
       <TemperatureChart
         target={state.targetTemp}
+        targetLabel={m.crafty_baseTarget()}
+        showBoostLegend
         unit="C"
         toDisplay={(celsius) => celsius}
       />

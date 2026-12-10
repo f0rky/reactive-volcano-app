@@ -3,14 +3,16 @@ import { AnalysisSection } from "../components/AnalysisSection";
 import { AppSettingsSection } from "../components/AppSettingsSection";
 import { PageTitle } from "../components/DeviceShell";
 import { FactoryReset } from "../components/FactoryReset";
-import { TriangleAlert } from "../components/icons";
+import { MapPin, TriangleAlert } from "../components/icons";
 import {
   InfoRow,
+  SettingRow,
   SettingSlider,
   SettingSwitch,
   SettingsSection,
 } from "../components/Settings";
 import { Alert, AlertDescription } from "../components/ui/alert";
+import { Button } from "../components/ui/button";
 import { Limits } from "../devices/crafty/protocol";
 import { m } from "../paraglide/messages";
 import { useCrafty } from "../provider/CraftyProvider";
@@ -25,6 +27,7 @@ export const CraftySettingsView: Component = () => {
     isOldFirmware,
     canRunDiagnostics,
     canFactoryReset,
+    isCraftyPlus,
   } = useCrafty();
 
   return (
@@ -128,6 +131,20 @@ export const CraftySettingsView: Component = () => {
       {/* Analysis and factory reset - not on old firmware */}
       <Show when={!isOldFirmware}>
         <SettingsSection title={m.settings_sectionInfo()}>
+          <Show when={isCraftyPlus}>
+            <SettingRow label={m.settings_locateDevice()}>
+              <Button
+                variant="secondary"
+                disabled={derived.isFindMyActive()}
+                onClick={actions.findMyDevice}
+              >
+                <MapPin />
+                {derived.isFindMyActive()
+                  ? m.settings_findMyDeviceRunning()
+                  : m.settings_findMyDevice()}
+              </Button>
+            </SettingRow>
+          </Show>
           <Show
             when={canRunDiagnostics}
             fallback={

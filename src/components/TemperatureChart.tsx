@@ -20,6 +20,8 @@ interface TemperatureChartProps {
   /** Converts °C into the unit shown */
   toDisplay: (celsius: number) => number;
   unit: "C" | "F";
+  targetLabel?: string;
+  showBoostLegend?: boolean;
 }
 
 // Plot area in viewBox units; the SVG stretches horizontally
@@ -253,7 +255,8 @@ export const TemperatureChart = (props: TemperatureChartProps) => {
             class="pointer-events-none absolute right-0 -translate-y-full pb-0.5 text-[10px] text-muted-foreground"
             style={{ top: `${(y(props.target) / HEIGHT) * 100}%` }}
           >
-            {m.chart_target()} {props.toDisplay(props.target)}°
+            {props.targetLabel ?? m.chart_target()}{" "}
+            {props.toDisplay(props.target)}°
           </span>
         </div>
 
@@ -261,6 +264,28 @@ export const TemperatureChart = (props: TemperatureChartProps) => {
           <span>−{windowMinutes()} min</span>
           <span>{m.chart_now()}</span>
         </div>
+        <Show when={props.showBoostLegend && boostSpans().length > 0}>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 border-t pt-2.5 text-muted-foreground text-xs">
+            <Show when={boostSpans().some((span) => span.kind === "reported")}>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="size-3 rounded-sm bg-primary/25"
+                  aria-hidden="true"
+                />
+                {m.heat_boost()}
+              </span>
+            </Show>
+            <Show when={boostSpans().some((span) => span.kind === "inferred")}>
+              <span class="inline-flex items-center gap-1.5">
+                <span
+                  class="size-3 rounded-sm border border-primary/65 border-dashed bg-primary/10"
+                  aria-hidden="true"
+                />
+                {m.crafty_likelyBoost()}
+              </span>
+            </Show>
+          </div>
+        </Show>
       </Card>
     </Show>
   );
