@@ -136,10 +136,30 @@ describe("Crafty driver", () => {
     await rejected;
   });
 
+  it("keeps Crafty+ controls available without optional hardware diagnostics", async () => {
+    const { server, requested } = createServer();
+    const driver = await connectCrafty(server, queue, {
+      skipHardwareDiagnostics: true,
+    });
+    const state: CraftyUpdate = {};
+    driver.subscribe((update) => Object.assign(state, update));
+    await driver.start();
+    expect(driver.canRunDiagnostics).toBe(false);
+    expect(requested).not.toContain(UUID.systemStatusCharacteristic);
+    expect(requested).not.toContain(UUID.akkuStatusCharacteristic);
+    expect(requested).not.toContain(UUID.akkuStatusCharacteristic2);
+    expect(state).toMatchObject({
+      targetTemp: 185,
+      currentTemp: 200,
+      autoOffRemaining: 90,
+    });
+  });
+
   it("reads all values of a Crafty+", async () => {
     const { driver, state } = await collect();
     expect(driver.firmwareVersion).toBe("V03.01");
     expect(driver.isOldFirmware).toBe(false);
+    expect(driver.canRunDiagnostics).toBe(true);
     expect(state).toEqual({
       targetTemp: 185,
       currentTemp: 200,

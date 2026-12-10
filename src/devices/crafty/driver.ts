@@ -136,6 +136,7 @@ export interface CraftyDriver {
   readonly isOldFirmware: boolean;
   /** Crafty+ (firmware 3.x) supports find-my-device */
   readonly isCraftyPlus: boolean;
+  readonly canRunDiagnostics: boolean;
   subscribe(listener: CraftyUpdateListener): () => void;
   /** Reads all values and enables notifications */
   start(): Promise<void>;
@@ -181,6 +182,11 @@ export const createCraftyDriver = (
     serialNumber,
     isOldFirmware: isOld,
     isCraftyPlus: isCraftyPlus(firmwareVersion),
+    canRunDiagnostics: Boolean(
+      characteristics.systemStatus &&
+        characteristics.akkuStatus &&
+        characteristics.akkuStatus2
+    ),
     subscribe: device.subscribe,
     start: device.start,
     setTargetTemperature: (celsius) =>
@@ -229,7 +235,8 @@ export const createCraftyDriver = (
  */
 export const connectCrafty = async (
   server: BluetoothRemoteGATTServer,
-  queue: PQueue
+  queue: PQueue,
+  { skipHardwareDiagnostics = false } = {}
 ) => {
   const step = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -304,11 +311,17 @@ export const connectCrafty = async (
       heaterOn: await optional(control, UUID.heaterOn),
       heaterOff: await optional(control, UUID.heaterOff),
       securityCode: await optional(status, UUID.sicherheitscode),
-      systemStatus: await optional(status, UUID.systemStatusCharacteristic),
-      akkuStatus: await optional(status, UUID.akkuStatusCharacteristic),
-      akkuStatus2: await optional(status, UUID.akkuStatusCharacteristic2),
       factoryReset: await optional(status, UUID.factoryResetCharacteristic),
     });
+    // Bluefy can leave diagnostic characteristic discovery pending. These
+    // registers are not needed for controls, session tracking, or auto-off.
+    if (!skipHardwareDiagnostics) {
+      Object.assign(characteristics, {
+        systemStatus: await optional(status, UUID.systemStatusCharacteristic),
+        akkuStatus: await optional(status, UUID.akkuStatusCharacteristic),
+        akkuStatus2: await optional(status, UUID.akkuStatusCharacteristic2),
+      });
+    }
   }
 
   return createCraftyDriver(

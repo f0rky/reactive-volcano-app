@@ -387,7 +387,8 @@ const createBluetoothMethods = () => {
         // A stalled native GATT operation must not clog the next attempt.
         const crafty = await connectCrafty(
           server,
-          new PQueue({ concurrency: 1 })
+          new PQueue({ concurrency: 1 }),
+          { skipHardwareDiagnostics: isIOS() }
         );
         driver = crafty;
         publish = () => {

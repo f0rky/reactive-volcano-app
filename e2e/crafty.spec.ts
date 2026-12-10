@@ -65,7 +65,7 @@ test.describe("iPhone Crafty service access", () => {
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
   });
 
-  test("requests explicit access to every Crafty service with name-only filters", async ({
+  test("connects with name-only filters even when the system diagnostics lookup hangs", async ({
     page,
     bluetoothDevice,
   }) => {
@@ -95,6 +95,9 @@ test.describe("iPhone Crafty service access", () => {
               const service = await getService(uuid);
               const getCharacteristic = service.getCharacteristic.bind(service);
               service.getCharacteristic = async (characteristicUuid) => {
+                if (String(characteristicUuid).startsWith("00000083-")) {
+                  return new Promise(() => {});
+                }
                 const characteristic =
                   await getCharacteristic(characteristicUuid);
                 if (String(characteristicUuid).startsWith("00000093-")) {
@@ -121,5 +124,9 @@ test.describe("iPhone Crafty service access", () => {
     await expect(page.locator("svg[role=img] rect title").first()).toHaveText(
       "Boost"
     );
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(
+      page.getByText(/Full device diagnostics are unavailable/)
+    ).toBeVisible();
   });
 });

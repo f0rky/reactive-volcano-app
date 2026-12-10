@@ -218,6 +218,7 @@
   "workflow_stepDeleted": "Schritt {number} gelöscht",
   "app_updateAvailable": "Eine neue Version ist verfügbar",
   "app_reload": "Neu laden",
+  "crafty_diagnosticsUnavailable": "Die vollständige Gerätediagnose ist über diese Verbindung nicht verfügbar. Verwende für die Geräteprüfung die offizielle App.",
   "crafty_likelyBoost": "Wahrscheinlich Boost",
   "crafty_elapsed": "{time} vergangen",
   "crafty_sinceConnected": "{time} seit Verbindung",

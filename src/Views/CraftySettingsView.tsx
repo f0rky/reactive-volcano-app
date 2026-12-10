@@ -17,8 +17,14 @@ import { useCrafty } from "../provider/CraftyProvider";
 import { formatDuration } from "../utils/heatProgress";
 
 export const CraftySettingsView: Component = () => {
-  const { state, actions, derived, firmwareVersion, isOldFirmware } =
-    useCrafty();
+  const {
+    state,
+    actions,
+    derived,
+    firmwareVersion,
+    isOldFirmware,
+    canRunDiagnostics,
+  } = useCrafty();
 
   return (
     <>
@@ -121,7 +127,16 @@ export const CraftySettingsView: Component = () => {
       {/* Analysis and factory reset - not on old firmware */}
       <Show when={!isOldFirmware}>
         <SettingsSection title={m.settings_sectionInfo()}>
-          <AnalysisSection run={actions.runAnalysis} />
+          <Show
+            when={canRunDiagnostics}
+            fallback={
+              <p class="text-muted-foreground text-sm">
+                {m.crafty_diagnosticsUnavailable()}
+              </p>
+            }
+          >
+            <AnalysisSection run={actions.runAnalysis} />
+          </Show>
         </SettingsSection>
         <SettingsSection title={m.settings_sectionDanger()}>
           <FactoryReset onReset={actions.factoryReset} />
