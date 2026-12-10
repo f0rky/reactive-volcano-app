@@ -93,8 +93,9 @@ export const createCraftyStore = (
     return DEFAULT_AUTO_BOOST_SECONDS;
   });
   const setAutoBoostWindow = (seconds: number) => {
-    if (guidedView().mode || !isAutoBoostWindow(seconds)) return;
+    if (!isAutoBoostWindow(seconds)) return;
     setAutoBoostSeconds(seconds);
+    guided.updateAutoBoost(seconds);
     if (!driver.simulated) {
       try {
         localStorage.setItem(autoBoostKey, String(seconds));
@@ -102,6 +103,28 @@ export const createCraftyStore = (
         // In-memory preference remains available.
       }
     }
+  };
+  const [nextAutoOff, setNextAutoOff] = createSignal<number>();
+  const writeAutoOff = (seconds: number) => {
+    setState((draft) => {
+      draft.autoOffCountdown = seconds;
+    });
+    writer.schedule("autoOffCountdown", () =>
+      driver.setAutoOffCountdown(seconds)
+    );
+  };
+  const writeOffset = (degrees: number) => {
+    setState((draft) => {
+      draft.boostTemp = degrees;
+    });
+    writer.schedule("boostTemp", () => driver.setBoostTemperature(degrees));
+  };
+  const saveAfterOff = (offset?: number) => {
+    if (offset !== undefined) writeOffset(offset);
+    const seconds = nextAutoOff();
+    if (seconds === undefined) return;
+    setNextAutoOff(undefined);
+    writeAutoOff(seconds);
   };
   const guided = createGuidedSession({
     read: async () => {
@@ -123,6 +146,7 @@ export const createCraftyStore = (
       state.currentTemp >= state.targetTemp - 2,
     deviceRemaining: () => state.autoOffRemaining,
     report: setGuidedView,
+    saveAfterOff,
   });
   const stopOnHide = () => {
     if (document.hidden && !driver.simulated) void guided.stop();
@@ -143,6 +167,7 @@ export const createCraftyStore = (
           flags &
           (ProjectRegisterBit.BOOST_MODE | ProjectRegisterBit.SUPERBOOST_MODE)
         );
+      if (!heating && !mode) saveAfterOff();
       if (
         overlappingBoost ||
         (!heating &&
@@ -241,7 +266,7 @@ export const createCraftyStore = (
     },
     /** Target temperature in °C */
     setTargetTemp(celsius: number) {
-      if (guidedView().mode) return;
+      if (guidedView().mode) return guided.editTemperatures({ base: celsius });
       const value = clamp(celsius, Limits.MIN_TEMP, Limits.MAX_TEMP);
       setState((draft) => {
         draft.targetTemp = value;
@@ -250,16 +275,14 @@ export const createCraftyStore = (
     },
     /** Boost offset in °C; target + boost must not exceed the maximum */
     setBoostTemp(celsius: number) {
-      if (guidedView().mode) return;
+      if (guidedView().mode)
+        return guided.editTemperatures({ offset: celsius });
       const value = clamp(
         celsius,
         Limits.MIN_BOOST,
         Math.min(Limits.MAX_BOOST, Limits.MAX_TEMP - state.targetTemp)
       );
-      setState((draft) => {
-        draft.boostTemp = value;
-      });
-      writer.schedule("boostTemp", () => driver.setBoostTemperature(value));
+      writeOffset(value);
     },
     setLedBrightness(value: number) {
       const brightness = clamp(
@@ -275,14 +298,14 @@ export const createCraftyStore = (
       );
     },
     setAutoOffCountdown(seconds: number) {
-      if (guidedView().mode) return;
       const value = clamp(seconds, Limits.MIN_AUTO_OFF, Limits.MAX_AUTO_OFF);
-      setState((draft) => {
-        draft.autoOffCountdown = value;
-      });
-      writer.schedule("autoOffCountdown", () =>
-        driver.setAutoOffCountdown(value)
-      );
+      if (guidedView().mode || isHeaterActive(state.projectRegister)) {
+        setNextAutoOff(value);
+        guided.shorten(value);
+        return;
+      }
+      setNextAutoOff(undefined);
+      writeAutoOff(value);
     },
     toggleHeater() {
       if (guidedView().mode) return guided.stop();
@@ -384,6 +407,7 @@ export const createCraftyStore = (
       autoBoost,
       setAutoBoost,
       autoBoostSeconds,
+      nextAutoOff,
       setAutoBoostWindow,
       start: startGuided,
       boost: guided.boost,

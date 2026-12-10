@@ -236,3 +236,61 @@ it.each([120, 150, -30, 45])(
     expect(writes).toEqual(["start", "stop"]);
   }
 );
+
+it("edits the base and Boost offset during heating without resetting the timer", async () => {
+  const { run, writes, reached, value } = fixture();
+  reached();
+  const started = run.start(60, 10);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await started;
+  const remaining = value().remaining;
+  run.editTemperatures({ base: 187 });
+  run.editTemperatures({ offset: 12 });
+  expect(value().base).toBe(187);
+  expect(value().offset).toBe(12);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(writes).toEqual(["start", 187]);
+  expect(value().remaining).toBeLessThanOrEqual(remaining ?? 0);
+  await run.boost();
+  expect(writes).toEqual(["start", 187, 199]);
+  run.editTemperatures({ base: 190, offset: 11 });
+  await vi.advanceTimersByTimeAsync(250);
+  expect(value().mode).toBe("boost");
+  expect(value().boostTarget).toBe(201);
+  expect(value().remaining).toBeLessThan(60);
+  const stopping = run.stop();
+  await vi.advanceTimersByTimeAsync(300);
+  await stopping;
+  expect(writes).toEqual(["start", 187, 199, 201, "stop", 190]);
+});
+
+it("updates an armed Auto Boost window and shortens from the original start", async () => {
+  const { run, writes, reached, value } = fixture();
+  reached();
+  const started = run.start(300, 10, 30);
+  await vi.advanceTimersByTimeAsync(70_000);
+  await started;
+  run.updateAutoBoost(60);
+  run.shorten(120);
+  expect(value().remaining).toBe(51);
+  run.shorten(240);
+  expect(value().remaining).toBe(51);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(value().mode).toBe("boost");
+  expect(writes).toEqual(["start", 195]);
+  await vi.advanceTimersByTimeAsync(51_000);
+  expect(writes).toEqual(["start", 195, "stop", 185]);
+});
+
+it("cancels an edit queued before Stop and never restarts", async () => {
+  const { run, writes, reached } = fixture();
+  reached();
+  const started = run.start(60, 10);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await started;
+  run.editTemperatures({ base: 200 });
+  const stopping = run.stop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  await stopping;
+  expect(writes).toEqual(["start", "stop"]);
+});

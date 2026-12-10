@@ -238,6 +238,8 @@
   "guided_autoBoostArmed": "Auto-Boost ist für die letzten {duration} aktiv.",
   "crafty_sessionSettings": "Sitzungseinstellungen",
   "crafty_boostTargetSetting": "Boost-Solltemperatur: {temperature} °C",
+  "crafty_liveAutoOffHelp": "Eine kürzere Zeit kann diese Sitzung früher beenden. Längere Zeiten gelten ab der nächsten Sitzung.",
+  "crafty_nextAutoOffHelp": "Änderungen gelten beim nächsten Einschalten der Heizung.",
   "crafty_autoBoostDuration": "Auto-Boost-Dauer",
   "crafty_autoBoostDurationHelp": "Wenn in der Steuerung aktiviert, wird die Solltemperatur entsprechend früher erhöht. Die Aufheizzeit zählt mit; die Sitzung wird nicht verlängert.",
   "crafty_autoBoostDurationTooLong": "Damit Auto-Boost verfügbar ist, muss die automatische Abschaltzeit länger als die Boost-Dauer sein.",

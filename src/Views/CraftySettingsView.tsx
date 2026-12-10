@@ -36,14 +36,20 @@ export const CraftySettingsView: Component = () => {
     isCraftyPlus,
   } = useCrafty();
 
-  const busy = () => !state.loaded || !!guided.view().mode;
+  const busy = () =>
+    !state.loaded ||
+    guided.view().mode === "starting" ||
+    guided.view().mode === "boosting" ||
+    guided.view().mode === "stopping";
+  const plannedShutdown = () => guided.nextAutoOff() ?? state.autoOffCountdown;
   const base = () => guided.view().base ?? state.targetTemp;
   const boostMax = () =>
     Math.max(
       Limits.MIN_BOOST,
       Math.min(Limits.MAX_BOOST, Limits.MAX_TEMP - base())
     );
-  const boostOffset = () => Math.min(state.boostTemp, boostMax());
+  const boostOffset = () =>
+    Math.min(guided.view().offset ?? state.boostTemp, boostMax());
   const boostTarget = () => base() + boostOffset();
 
   return (
@@ -90,23 +96,32 @@ export const CraftySettingsView: Component = () => {
           }}
           onCommit={actions.setBoostTemp}
         />
-        <Show when={!guided.view().mode && state.loaded}>
+        <Show when={state.loaded}>
           <p class="px-4 py-2 text-muted-foreground text-xs">
             {m.crafty_boostTargetSetting({ temperature: boostTarget() })}
           </p>
         </Show>
         {/* Auto shutdown - only on Crafty+ */}
-        <Show when={!isOldFirmware && state.autoOffCountdown !== null}>
-          <SettingRange
-            label={m.settings_autoShutdownTime()}
-            formatValue={formatDuration}
-            value={state.autoOffCountdown ?? Limits.MIN_AUTO_OFF}
-            min={Limits.MIN_AUTO_OFF}
-            max={Limits.MAX_AUTO_OFF}
-            step={30}
-            disabled={busy() || state.autoOffCountdown === null}
-            onCommit={actions.setAutoOffCountdown}
-          />
+        <Show when={!isOldFirmware && plannedShutdown() !== null}>
+          <div>
+            <SettingRange
+              label={m.settings_autoShutdownTime()}
+              formatValue={formatDuration}
+              value={plannedShutdown() ?? Limits.MIN_AUTO_OFF}
+              min={Limits.MIN_AUTO_OFF}
+              max={Limits.MAX_AUTO_OFF}
+              step={30}
+              disabled={!state.loaded || guided.view().mode === "stopping"}
+              onCommit={actions.setAutoOffCountdown}
+            />
+            <Show when={guided.view().mode || derived.isHeaterActive()}>
+              <p class="px-4 pb-4 text-muted-foreground text-xs">
+                {guided.view().mode
+                  ? m.crafty_liveAutoOffHelp()
+                  : m.crafty_nextAutoOffHelp()}
+              </p>
+            </Show>
+          </div>
         </Show>
         <Show when={guided.supported}>
           <div>
@@ -117,14 +132,15 @@ export const CraftySettingsView: Component = () => {
               min={DEFAULT_AUTO_BOOST_SECONDS}
               max={MAX_AUTO_BOOST_SECONDS}
               step={DEFAULT_AUTO_BOOST_SECONDS}
-              disabled={busy()}
+              disabled={!state.loaded}
               onCommit={guided.setAutoBoostWindow}
             />
             <p class="px-4 pb-4 text-muted-foreground text-xs">
               <Show
                 when={
-                  state.autoOffCountdown !== null &&
-                  (state.autoOffCountdown ?? 0) <= guided.autoBoostSeconds()
+                  !guided.view().mode &&
+                  plannedShutdown() !== null &&
+                  (plannedShutdown() ?? 0) <= guided.autoBoostSeconds()
                 }
                 fallback={m.crafty_autoBoostDurationHelp()}
               >

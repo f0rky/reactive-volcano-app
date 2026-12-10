@@ -1,4 +1,4 @@
-import { Limits } from "./protocol";
+import { clamp, Limits } from "./protocol";
 
 export type GuidedCommand = "start" | "stop" | "target";
 type Mode = "starting" | "running" | "boosting" | "boost" | "stopping";
@@ -17,6 +17,8 @@ export interface GuidedView {
   autoBoostWindow?: number;
   base?: number;
   boostTarget?: number;
+  offset?: number;
+  adjusting?: boolean;
 }
 
 export interface GuidedPort {
@@ -34,6 +36,7 @@ export interface GuidedPort {
   atTarget: () => boolean;
   deviceRemaining?: () => number | null;
   report: (view: GuidedView) => void;
+  saveAfterOff?: (offset?: number) => void;
 }
 
 const COMMAND_TIMEOUT_MS = 3_500;
@@ -68,13 +71,19 @@ const delay = (ms: number) =>
 
 /** Foreground-only workflow. Never overrides the device's own auto-off setting. */
 export const createGuidedSession = (port: GuidedPort) => {
+  type Temperatures = { base: number; offset: number };
   type Run = {
     mode: Mode;
     deadline: number;
-    countdownStarted: boolean;
+    reachedAt?: number;
+    seconds: number;
     autoBoostWindow?: number;
     sawDeviceCountdown: boolean;
     offset: number;
+    originalOffset: number;
+    edit?: Temperatures;
+    applying?: Temperatures;
+    pendingBoostTarget?: number;
     base?: number;
     boostTarget?: number;
     startIssued: boolean;
@@ -86,12 +95,20 @@ export const createGuidedSession = (port: GuidedPort) => {
   const report = (run: Run) =>
     port.report({
       mode: run.mode,
-      base: run.base,
-      autoBoostWindow: run.mode === "running" ? run.autoBoostWindow : undefined,
+      base: run.edit?.base ?? run.applying?.base ?? run.base,
+      offset: run.edit?.offset ?? run.applying?.offset ?? run.offset,
+      adjusting: Boolean(run.edit ?? run.applying),
+      autoBoostWindow:
+        run.mode === "running" &&
+        run.autoBoostWindow !== undefined &&
+        run.autoBoostWindow < run.seconds
+          ? run.autoBoostWindow
+          : undefined,
       boostTarget: run.boostTarget,
-      remaining: run.countdownStarted
-        ? Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000))
-        : undefined,
+      remaining:
+        run.reachedAt !== undefined
+          ? Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000))
+          : undefined,
     });
   const valid = (run: Run) =>
     current === run &&
@@ -134,7 +151,10 @@ export const createGuidedSession = (port: GuidedPort) => {
         if (actual.heating) {
           notice = "unconfirmed";
           locked = true;
-        } else if (actual.target === run.boostTarget) {
+        } else if (
+          actual.target === run.boostTarget ||
+          actual.target === run.pendingBoostTarget
+        ) {
           await bounded(port.write("target", () => allowRestore, run.base));
           if ((await bounded(port.read())).target !== run.base)
             notice = "restore";
@@ -147,6 +167,10 @@ export const createGuidedSession = (port: GuidedPort) => {
         allowRestore = false;
       }
     }
+    if (run.startIssued && notice !== "unconfirmed" && notice !== "restore")
+      port.saveAfterOff?.(
+        run.offset !== run.originalOffset ? run.offset : undefined
+      );
     current = undefined;
     port.report({
       notice,
@@ -156,9 +180,126 @@ export const createGuidedSession = (port: GuidedPort) => {
     });
   };
 
+  const editable = (run: Run) =>
+    valid(run) && (run.mode === "running" || run.mode === "boost");
+
+  const editTemperatures = (update: Partial<Temperatures>) => {
+    const run = current;
+    if (!run || !editable(run) || run.base === undefined) return;
+    const base = clamp(
+      Math.round(
+        update.base ?? run.edit?.base ?? run.applying?.base ?? run.base
+      ),
+      Limits.MIN_TEMP,
+      Limits.MAX_TEMP
+    );
+    const offset = clamp(
+      Math.round(
+        update.offset ?? run.edit?.offset ?? run.applying?.offset ?? run.offset
+      ),
+      Limits.MIN_BOOST,
+      update.offset === undefined
+        ? Limits.MAX_BOOST
+        : Math.min(Limits.MAX_BOOST, Limits.MAX_TEMP - base)
+    );
+    run.edit = { base, offset };
+    report(run);
+  };
+
+  const applyEdit = async (run: Run) => {
+    const selected = run.edit;
+    if (!selected || run.applying || !editable(run)) return;
+    run.edit = undefined;
+    run.applying = selected;
+    const boosted = run.mode === "boost";
+    const target = boosted
+      ? Math.min(Limits.MAX_TEMP, selected.base + selected.offset)
+      : selected.base;
+    const previous = boosted ? run.boostTarget : run.base;
+    try {
+      if (target !== previous) {
+        const actual = await bounded(port.read());
+        if (!editable(run)) return;
+        if (
+          !actual.heating ||
+          actual.target !== previous ||
+          (boosted && actual.nativeBoost)
+        )
+          throw new Error("Crafty target changed outside the app");
+        if (boosted) run.pendingBoostTarget = target;
+        await bounded(port.write("target", () => editable(run), target));
+        const confirmed = await bounded(port.read());
+        if (!editable(run)) return;
+        if (!confirmed.heating || confirmed.target !== target)
+          throw new Error("Crafty did not accept the temperature");
+      }
+      run.base = selected.base;
+      run.offset = selected.offset;
+      if (boosted) {
+        if (target > selected.base) {
+          run.boostTarget = target;
+        } else {
+          run.boostTarget = undefined;
+          run.boostIssued = false;
+          run.mode = "running";
+        }
+      }
+      run.pendingBoostTarget = undefined;
+    } catch {
+      if (current === run) await stop("failed");
+    } finally {
+      run.applying = undefined;
+      if (current === run && run.mode !== "stopping") report(run);
+    }
+  };
+
+  const shorten = (seconds: number) => {
+    const run = current;
+    if (
+      !run ||
+      !valid(run) ||
+      !Number.isInteger(seconds) ||
+      seconds < Limits.MIN_AUTO_OFF ||
+      seconds >= run.seconds
+    )
+      return;
+    run.seconds = seconds;
+    if (run.reachedAt !== undefined) {
+      // Keep the original start time. Extending or restarting is not safe
+      // because the device maintains its own independent countdown.
+      run.deadline = Math.min(run.deadline, run.reachedAt + seconds * 1000);
+      if (Date.now() >= run.deadline) {
+        void stop();
+        return;
+      }
+    }
+    report(run);
+  };
+
+  const updateAutoBoost = (seconds: number) => {
+    const run = current;
+    if (
+      !run ||
+      !valid(run) ||
+      run.autoBoostWindow === undefined ||
+      !isAutoBoostWindow(seconds)
+    )
+      return;
+    run.autoBoostWindow = seconds;
+    run.sawDeviceCountdown = false;
+    report(run);
+  };
+
   const applyBoost = async (automatic: boolean) => {
     const run = current;
-    if (run?.mode !== "running" || !valid(run) || run.base == null) return;
+    if (
+      run?.mode !== "running" ||
+      !valid(run) ||
+      run.base == null ||
+      run.edit ||
+      run.applying
+    )
+      return;
     const target = Math.min(Limits.MAX_TEMP, run.base + run.offset);
     if (target <= run.base) return;
     run.autoBoostWindow = undefined;
@@ -212,7 +353,7 @@ export const createGuidedSession = (port: GuidedPort) => {
     const run: Run = {
       mode: "starting",
       deadline: Date.now() + WARMUP_LIMIT_MS,
-      countdownStarted: false,
+      seconds,
       autoBoostWindow:
         autoBoostWindow !== undefined &&
         isAutoBoostWindow(autoBoostWindow) &&
@@ -221,7 +362,12 @@ export const createGuidedSession = (port: GuidedPort) => {
           ? autoBoostWindow
           : undefined,
       sawDeviceCountdown: false,
-      offset: Math.min(Limits.MAX_BOOST, Math.max(0, Math.round(offset))),
+      offset: clamp(Math.round(offset), Limits.MIN_BOOST, Limits.MAX_BOOST),
+      originalOffset: clamp(
+        Math.round(offset),
+        Limits.MIN_BOOST,
+        Limits.MAX_BOOST
+      ),
       startIssued: false,
       boostIssued: false,
     };
@@ -231,28 +377,34 @@ export const createGuidedSession = (port: GuidedPort) => {
       if (current !== run || run.mode === "stopping") return;
       if (!valid(run)) {
         void stop(
-          port.visible() && !run.countdownStarted ? "failed" : "finished"
+          port.visible() && run.reachedAt === undefined ? "failed" : "finished"
         );
         return;
       }
+      if (run.edit && !run.applying) void applyEdit(run);
       if (
-        !run.countdownStarted &&
+        run.reachedAt === undefined &&
+        !run.edit &&
+        !run.applying &&
         (run.mode === "running" || run.mode === "boost") &&
         port.atTarget()
       ) {
         // Match the device's timer: warm-up doesn't count. Never restart
         // this deadline when App Boost changes the target.
-        run.countdownStarted = true;
-        run.deadline = Date.now() + seconds * 1000;
+        run.reachedAt = Date.now();
+        run.deadline = run.reachedAt + run.seconds * 1000;
       }
       const window = run.autoBoostWindow;
       if (
-        run.countdownStarted &&
+        run.reachedAt !== undefined &&
+        !run.edit &&
+        !run.applying &&
         window !== undefined &&
+        window < run.seconds &&
         run.mode === "running"
       ) {
         const device = port.deviceRemaining?.();
-        if (device != null && device > window && device <= seconds)
+        if (device != null && device > window && device <= run.seconds)
           run.sawDeviceCountdown = true;
         const deviceInWindow =
           run.sawDeviceCountdown &&
@@ -300,5 +452,12 @@ export const createGuidedSession = (port: GuidedPort) => {
     }
   };
 
-  return { start, boost: () => applyBoost(false), stop };
+  return {
+    start,
+    boost: () => applyBoost(false),
+    stop,
+    editTemperatures,
+    shorten,
+    updateAutoBoost,
+  };
 };

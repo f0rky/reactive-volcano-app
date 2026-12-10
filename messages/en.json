@@ -238,6 +238,8 @@
   "guided_autoBoostArmed": "Auto Boost is on for the last {duration}.",
   "crafty_sessionSettings": "Session setup",
   "crafty_boostTargetSetting": "Boost target: {temperature} °C",
+  "crafty_liveAutoOffHelp": "A shorter time can end this session earlier. Longer times apply to the next session.",
+  "crafty_nextAutoOffHelp": "Changes apply the next time you turn the heater on.",
   "crafty_autoBoostDuration": "Auto Boost duration",
   "crafty_autoBoostDurationHelp": "When enabled in Control, raises the target this long before shutdown. Includes time spent heating up to Boost; does not extend the session.",
   "crafty_autoBoostDurationTooLong": "Set Automatic Shutdown Time longer than the Boost duration to enable Auto Boost in Control.",

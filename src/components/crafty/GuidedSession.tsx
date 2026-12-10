@@ -13,7 +13,8 @@ export const GuidedSession = () => {
   const active = () => !!view().mode || derived.isHeaterActive();
   const canBoost = () =>
     view().mode === "running" &&
-    state.boostTemp > 0 &&
+    !view().adjusting &&
+    (view().offset ?? state.boostTemp) > 0 &&
     (view().base ?? Limits.MAX_TEMP) < Limits.MAX_TEMP;
   const stop = () => (view().mode ? guided.stop() : actions.toggleHeater());
 

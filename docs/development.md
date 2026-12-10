@@ -74,8 +74,13 @@ The app confirms start, the higher target, and shutdown by reading the device.
 It restores the prior target only after confirmed shutdown and only if the
 target is still the one it set. Closing or hiding the page requests shutdown
 on a best-effort basis; disconnects can prevent both shutdown and restoration.
-The guided workflow never writes or extends the device's own auto-off setting
-or resumes after reconnect. Use the real device button if in doubt.
+Base and Boost offset can change during a session, including during App Boost.
+Temperature changes do not reset the countdown. An already enabled Auto Boost
+uses the updated window until it triggers. Shorter shutdown settings can end
+an app-started session earlier, measured from the same start; longer settings
+apply to the next session. The device timer setting and edited guided Boost
+offset are saved after confirming the heater is off. The workflow never resumes
+heating after reconnect. Use the physical device button if in doubt.
 
 The Crafty Settings sliders preview locally while dragging and submit the selected
 value on release. Bluetooth writes still use the existing debounced queue. The

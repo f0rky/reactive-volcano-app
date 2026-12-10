@@ -286,3 +286,101 @@ test("a touch tap commits the base temperature and updates the Boost target", as
   await page.getByRole("link", { name: "Settings" }).tap();
   await expect(slider).toHaveValue(String(saved));
 });
+
+test("adjusts temperatures during a live Demo and saves shutdown changes after Stop", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
+  const go = page.getByRole("button", { name: "Go", exact: true });
+  await go.click();
+  await page.clock.runFor(14_000);
+  await page.getByRole("link", { name: "Settings" }).click();
+  const base = page.getByRole("slider", { name: "Base temperature" });
+  const offset = page.getByRole("slider", { name: "Boost offset" });
+  const shutdown = page.getByRole("slider", {
+    name: "Automatic Shutdown Time",
+  });
+  await expect(base).toBeEnabled();
+  await expect(offset).toBeEnabled();
+  await expect(shutdown).toBeEnabled();
+  await expect(
+    page.getByRole("slider", { name: "Auto Boost duration" })
+  ).toBeEnabled();
+  await base.press("ArrowRight");
+  await offset.press("ArrowRight");
+  await expect(page.getByText("Boost target: 197 °C")).toBeVisible();
+  await shutdown.press("End");
+  await expect(shutdown).toHaveValue("300");
+  await page.clock.runFor(1000);
+  await page.getByRole("link", { name: "Control" }).click();
+  await expect(page.getByTestId("crafty-auto-off")).toHaveText(/^0:/);
+  await expect(page.getByTestId("crafty-session")).toContainText(
+    "186 °C target"
+  );
+  await page.getByRole("button", { name: "Boost temperature" }).click();
+  await expect(page.getByTestId("crafty-session")).toContainText(
+    "197 °C target"
+  );
+  await page.getByRole("link", { name: "Settings" }).click();
+  await base.press("ArrowRight");
+  await offset.press("ArrowRight");
+  await expect(page.getByText("Boost target: 199 °C")).toBeVisible();
+  await page.clock.runFor(1000);
+  await page.getByRole("link", { name: "Control" }).click();
+  await expect(page.getByTestId("crafty-session")).toContainText(
+    "199 °C target"
+  );
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(
+    page.getByText("Session ended. Heater off confirmed.")
+  ).toBeVisible();
+  await page.clock.runFor(2000);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(base).toHaveValue("187");
+  await expect(offset).toHaveValue("12");
+  await expect(shutdown).toHaveValue("300");
+});
+
+test("only writes the new device shutdown setting once the heater is off", async ({
+  page,
+  bluetoothDevice,
+}) => {
+  await bluetoothDevice("CRAFTY");
+  await page.clock.install();
+  const writes: string[] = [];
+  page.on("console", (message) => {
+    const match = message.text().match(/writeValue: 000000([a-f0-9]{2})-/);
+    if (match) writes.push(match[1]);
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /connect/i })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await expect(page.getByTestId("crafty-mode")).toHaveText("Normal");
+  await page.clock.runFor(1500);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page
+    .getByRole("slider", { name: "Base temperature" })
+    .press("ArrowRight");
+  const shutdown = page.getByRole("slider", {
+    name: "Automatic Shutdown Time",
+  });
+  await shutdown.press("End");
+  await expect(shutdown).toHaveValue("300");
+  await page.clock.runFor(2000);
+  await expect.poll(() => writes.includes("21")).toBe(true);
+  expect(writes).not.toContain("61");
+  await page.getByRole("link", { name: "Control" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(
+    page.getByText("Session ended. Heater off confirmed.")
+  ).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect.poll(() => writes.includes("61")).toBe(true);
+  expect(writes.indexOf("91")).toBeLessThan(writes.indexOf("61"));
+  expect(writes.filter((uuid) => uuid === "81")).toHaveLength(1);
+});
