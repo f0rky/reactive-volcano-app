@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "f34d243fedaee44cc3c06bc9b2dd849ecd160aea",
+  "sourceCommit": "d6dc9e4ffc85399b707cdbe1dd0cdceb22609b35",
   "features": [
-    "Go, Boost and Stop with no separate session setup",
-    "Auto-off countdown after warm-up; device auto-off unchanged",
-    "Hardware-free Crafty+ demo"
+    "Optional Auto Boost for the last 30 seconds",
+    "Manual Go, Boost and Stop",
+    "Device auto-off unchanged"
   ]
 }
