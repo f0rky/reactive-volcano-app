@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "581066881ee45cce93a00d2519dc4c6cafe9b172",
+  "sourceCommit": "ee2b13d2f2f174968459e396696873c85495a12f",
   "features": [
-    "On-demand read-only Crafty battery diagnostics",
-    "Crafty Live Session panel",
-    "Bluefy startup unchanged"
+    "Hardware-free Crafty+ demo with explicit scenarios and isolated history",
+    "On-demand read-only battery diagnostics",
+    "Crafty Live Session panel"
   ]
 }
