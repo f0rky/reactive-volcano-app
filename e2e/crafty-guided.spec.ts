@@ -266,3 +266,23 @@ test("the Boost slider cannot drag beyond the available temperature range", asyn
   await boost.press("End");
   await expect(page.getByText("Boost target: 210 °C")).toBeVisible();
 });
+
+test("a touch tap commits the base temperature and updates the Boost target", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try Crafty+ demo" }).tap();
+  await page.getByRole("link", { name: "Settings" }).tap();
+  const slider = page.getByRole("slider", { name: "Base temperature" });
+  const original = await slider.inputValue();
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("Missing slider");
+  await page.touchscreen.tap(box.x + box.width * 0.62, box.y + box.height / 2);
+  await expect(slider).not.toHaveValue(original);
+  const saved = Number(await slider.inputValue());
+  await expect(page.getByText(`Boost target: ${saved + 10} °C`)).toBeVisible();
+  await page.getByRole("link", { name: "Control" }).tap();
+  await page.getByRole("link", { name: "Settings" }).tap();
+  await expect(slider).toHaveValue(String(saved));
+});

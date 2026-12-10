@@ -17,6 +17,12 @@ interface RangeProps {
 export const SettingRange = (props: RangeProps) => {
   const id = createUniqueId();
   const [preview, setPreview] = createSignal<number>();
+  let selection: number | undefined;
+  let touching = false;
+  const clear = () => {
+    selection = undefined;
+    setPreview(undefined);
+  };
   const clamp = (value: number) =>
     Math.max(props.min, Math.min(props.max, value));
   const value = () => clamp(preview() ?? props.value);
@@ -27,9 +33,14 @@ export const SettingRange = (props: RangeProps) => {
       ? ((value() - props.min) / (props.max - props.min)) * 100
       : 0;
   const commit = (next: number) => {
-    setPreview(undefined);
+    clear();
     if (!disabled() && Number.isFinite(next) && next !== props.value)
       props.onCommit(clamp(next));
+  };
+
+  const commitSelection = () => {
+    const next = selection;
+    if (next !== undefined) commit(next);
   };
 
   const badge = () => (
@@ -81,14 +92,31 @@ export const SettingRange = (props: RangeProps) => {
         aria-valuetext={valueLabel()}
         disabled={disabled()}
         style={{ "--range-fill": `${fill()}%` }}
-        // Preview locally while dragging; native change commits on release.
         onInput={(event) => {
           const next = event.currentTarget.valueAsNumber;
-          setPreview(next === props.value ? undefined : next);
+          selection = next === props.value ? undefined : next;
+          setPreview(selection);
         }}
-        onChange={(event) => commit(event.currentTarget.valueAsNumber)}
-        onTouchCancel={() => setPreview(undefined)}
-        onBlur={() => setPreview(undefined)}
+        onChange={() => {
+          if (!touching) commitSelection();
+        }}
+        // Some touch WebKit configurations emit input, but no change on release.
+        // Consume the pending value once, whether touchend or change arrives first.
+        onTouchStart={() => {
+          touching = true;
+        }}
+        onTouchEnd={(event) => {
+          if (event.touches.length) return;
+          touching = false;
+          commitSelection();
+        }}
+        onTouchCancel={() => {
+          touching = false;
+          clear();
+        }}
+        onBlur={() => {
+          if (!touching) clear();
+        }}
       />
     </div>
   );
