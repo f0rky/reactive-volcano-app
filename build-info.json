@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "d6dc9e4ffc85399b707cdbe1dd0cdceb22609b35",
+  "sourceCommit": "dee9be6f333615df42fccdb81de330acdb2775d5",
   "features": [
-    "Optional Auto Boost for the last 30 seconds",
-    "Manual Go, Boost and Stop",
+    "Base temperature and Boost offset in Settings",
+    "Adjustable Auto Boost window of 30 to 120 seconds",
     "Device auto-off unchanged"
   ]
 }
