@@ -11,6 +11,7 @@ import {
   type Reader,
   type UpdateListener,
 } from "../shared/characteristicDevice";
+import { type BatteryProbe, createBatteryProbe } from "./batteryProbe";
 import {
   encodeBoostTemperature,
   encodeFactoryReset,
@@ -152,13 +153,15 @@ export interface CraftyDriver {
   factoryReset(): Promise<void>;
   /** Re-reads the registers the analysis looks at */
   readDiagnostics(): Promise<void>;
+  captureBatteryRegisters(): Promise<BatteryProbe>;
   dispose(): Promise<void>;
 }
 
 export const createCraftyDriver = (
   characteristics: Characteristics,
   info: CraftyInfo,
-  queue: PQueue
+  queue: PQueue,
+  captureBatteryRegisters: () => Promise<BatteryProbe>
 ): CraftyDriver => {
   const { firmwareVersion, serialNumber } = info;
   const isOld = isOldFirmware(firmwareVersion);
@@ -193,6 +196,7 @@ export const createCraftyDriver = (
         characteristics.akkuStatus2
     ),
     canFactoryReset,
+    captureBatteryRegisters,
     subscribe: device.subscribe,
     start: device.start,
     setTargetTemperature: (celsius) =>
@@ -337,6 +341,7 @@ export const connectCrafty = async (
   return createCraftyDriver(
     characteristics,
     { firmwareVersion, serialNumber },
-    queue
+    queue,
+    createBatteryProbe(status, queue, skipMaintenance)
   );
 };

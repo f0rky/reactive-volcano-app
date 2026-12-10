@@ -138,6 +138,23 @@ Base `xxxxxxxx-4c45-4b43-4942-265a524f5453`. Three services:
 
 Status register 2 is changed by read-modify-write of the whole uint16, then read back.
 
+### Battery diagnostics (read-only)
+
+Settings → Battery diagnostics captures the existing battery percentage and
+raw bytes from the optional status service registers after connection.
+Each 16-bit word is little-endian. The [snb-ble protocol map](https://github.com/lorek123/snb-ble/blob/main/src/storzandbickel_ble/protocol.py#L212-L214)
+documents candidate masks: `0x73 & 0x2000` for supply, `0x63 & 0x0050` for
+full (both bits set), and `0x83 & 0x0001` for charger connected. These
+masks are not yet used to present charging status in this app: compare
+labelled unplugged, plugged-in and full captures on physical hardware first.
+
+No new startup lookups or notifications are enabled. The capture reuses the
+serial GATT queue, skips the previously blocking `0x83` lookup on iOS,
+and stops further probes on this connection if a native call times out.
+Missing values, skipped registers and timeouts are recorded separately
+from successful zero-valued reads. Logs contain no serial number or device
+address, are kept in Settings memory, and are not uploaded.
+
 ### Security code
 
 Protected values only accept a write right after a code was written to `000001b3`:

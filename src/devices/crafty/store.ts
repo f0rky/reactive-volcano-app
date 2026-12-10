@@ -104,6 +104,21 @@ export const createCraftyStore = (
   };
 
   const actions = {
+    async captureBatteryDiagnostics(
+      condition: "unplugged" | "plugged-in" | "full"
+    ) {
+      const snapshot = {
+        condition,
+        capturedAt: new Date().toISOString(),
+        firmware: driver.firmwareVersion,
+        bleFirmware: state.bleFirmwareVersion,
+        batteryPercent: state.batteryLevel,
+        heaterOn: isHeaterActive(state.projectRegister),
+        projectRegister: state.projectRegister,
+        statusRegister2: state.statusRegister2,
+      };
+      return { ...snapshot, registers: await driver.captureBatteryRegisters() };
+    },
     /** Target temperature in °C */
     setTargetTemp(celsius: number) {
       const value = clamp(celsius, Limits.MIN_TEMP, Limits.MAX_TEMP);

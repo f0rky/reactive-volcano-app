@@ -1,6 +1,7 @@
 import { type Component, Show } from "solid-js";
 import { AnalysisSection } from "../components/AnalysisSection";
 import { AppSettingsSection } from "../components/AppSettingsSection";
+import { BatteryDiagnostics } from "../components/crafty/BatteryDiagnostics";
 import { PageTitle } from "../components/DeviceShell";
 import { FactoryReset } from "../components/FactoryReset";
 import { MapPin, TriangleAlert } from "../components/icons";
@@ -92,6 +93,10 @@ export const CraftySettingsView: Component = () => {
           />
         </Show>
       </SettingsSection>
+
+      <Show when={!isOldFirmware}>
+        <BatteryDiagnostics />
+      </Show>
 
       <AppSettingsSection />
 

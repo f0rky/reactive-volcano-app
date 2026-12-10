@@ -160,6 +160,87 @@ describe("Crafty driver", () => {
     });
   });
 
+  it("captures fresh battery registers without writes or extra startup lookups", async () => {
+    const { server, requested, writes, characteristics } = createServer();
+    const driver = await connectCrafty(server, queue, {
+      skipMaintenance: true,
+    });
+    await driver.start();
+    expect(requested).not.toContain(UUID.akkuStatusCharacteristic2);
+    expect(requested).not.toContain(UUID.akkuStatusCharacteristic);
+    const status = characteristicOf(
+      characteristics,
+      UUID.akkuStatusCharacteristic2
+    );
+    const read = vi.spyOn(status, "readValue");
+    read.mockResolvedValueOnce(new DataView(new Uint8Array([0, 0]).buffer));
+    read.mockResolvedValueOnce(new DataView(new Uint8Array([0, 0x20]).buffer));
+    expect(await driver.captureBatteryRegisters()).toEqual({
+      "0x73": { status: "ok", hex: "0x0000", bytes: "00 00" },
+      "0x63": { status: "ok", hex: "0x0002", bytes: "02 00" },
+      "0x83": { status: "skipped" },
+    });
+    expect((await driver.captureBatteryRegisters())["0x73"]).toEqual({
+      status: "ok",
+      hex: "0x2000",
+      bytes: "00 20",
+    });
+    expect(requested).not.toContain(UUID.systemStatusCharacteristic);
+    expect(writes).toEqual([]);
+  });
+
+  it("reads the system status reference on desktop", async () => {
+    const { driver } = await collect();
+    expect((await driver.captureBatteryRegisters())["0x83"]).toEqual({
+      status: "ok",
+      hex: "0x0001",
+      bytes: "01 00",
+    });
+  });
+
+  it("stops after a timeout, without issuing a late read or wedging the app queue", async () => {
+    vi.useFakeTimers();
+    const { server, requested, writes, characteristics } = createServer();
+    const getService = server.getPrimaryService.bind(server);
+    const battery = characteristicOf(
+      characteristics,
+      UUID.akkuStatusCharacteristic2
+    );
+    const read = vi.spyOn(battery, "readValue");
+    let finishLookup: (() => void) | undefined;
+    server.getPrimaryService = async (id) => {
+      const service = await getService(id);
+      const getCharacteristic = service.getCharacteristic.bind(service);
+      service.getCharacteristic = (uuid) =>
+        uuid === UUID.akkuStatusCharacteristic2
+          ? new Promise((resolve) => {
+              finishLookup = () =>
+                resolve(
+                  battery as unknown as BluetoothRemoteGATTCharacteristic
+                );
+            })
+          : getCharacteristic(uuid);
+      return service;
+    };
+    const driver = await connectCrafty(server, queue, {
+      skipMaintenance: true,
+    });
+    const reading = driver.captureBatteryRegisters();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await reading).toMatchObject({
+      "0x73": { status: "timed-out" },
+      "0x63": { status: "skipped" },
+    });
+    finishLookup?.();
+    await driver.setTargetTemperature(190);
+    expect(writes).toHaveLength(1);
+    expect(read).not.toHaveBeenCalled();
+    expect(requested).not.toContain(UUID.akkuStatusCharacteristic);
+    expect((await driver.captureBatteryRegisters())["0x73"].status).toBe(
+      "skipped"
+    );
+  });
+
   it("reads all values of a Crafty+", async () => {
     const { driver, state } = await collect();
     expect(driver.firmwareVersion).toBe("V03.01");

@@ -91,6 +91,69 @@ test.describe("iPhone Crafty service access", () => {
     isMobile: true,
   });
 
+  test("collects tagged battery snapshots only from Settings", async ({
+    page,
+    bluetoothDevice,
+  }) => {
+    await bluetoothDevice("CRAFTY");
+    await page.goto("/");
+    await page.evaluate(() => {
+      const request = navigator.bluetooth.requestDevice.bind(
+        navigator.bluetooth
+      );
+      navigator.bluetooth.requestDevice = async (options) => {
+        const device = await request(options);
+        const gatt = device.gatt;
+        if (!gatt) return device;
+        const connect = gatt.connect.bind(gatt);
+        gatt.connect = async () => {
+          const server = await connect();
+          const getService = server.getPrimaryService.bind(server);
+          let reads = 0;
+          server.getPrimaryService = async (uuid) => {
+            const service = await getService(uuid);
+            const getCharacteristic = service.getCharacteristic.bind(service);
+            service.getCharacteristic = async (id) => {
+              if (String(id).startsWith("00000083-"))
+                return new Promise(() => {});
+              if (String(id).startsWith("00000073-") && ++reads > 1) {
+                return new Promise(() => {});
+              }
+              return getCharacteristic(id);
+            };
+            return service;
+          };
+          return server;
+        };
+        return device;
+      };
+    });
+    await page
+      .getByRole("button", { name: /connect/i })
+      .first()
+      .click();
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Unplugged", exact: true }).click();
+    const log = page.getByRole("textbox", { name: /diagnostic log/i });
+    await expect(log).toHaveValue(/"condition": "unplugged"/);
+    const first = JSON.parse(await log.inputValue())[0];
+    expect(first.registers["0x73"].status).toBe("ok");
+    expect(first.registers["0x83"].status).toBe("skipped");
+    expect(first.batteryPercent).toBe(80);
+    expect(first).not.toHaveProperty("serialNumber");
+    await page.getByRole("button", { name: "Plugged in", exact: true }).click();
+    await expect(log).toHaveValue(/"condition": "plugged-in"/);
+    const second = JSON.parse(await log.inputValue())[1];
+    expect(second.registers["0x73"].status).toBe("timed-out");
+    await expect(page.getByText(/Copy the partial log/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Fully charged" })
+    ).toBeDisabled();
+    await page.getByRole("link", { name: "Control" }).click();
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Standby");
+  });
+
   test("connects with name-only filters even when diagnostics and factory-reset lookups hang", async ({
     page,
     bluetoothDevice,
