@@ -12,6 +12,7 @@ import {
   type UpdateListener,
 } from "../shared/characteristicDevice";
 import { type BatteryProbe, createBatteryProbe } from "./batteryProbe";
+import type { GuidedCommand } from "./guidedSession";
 import {
   encodeBoostTemperature,
   encodeFactoryReset,
@@ -19,7 +20,9 @@ import {
   encodeTargetTemperature,
   encodeUint16,
   isCraftyPlus,
+  isHeaterActive,
   isOldFirmware,
+  ProjectRegisterBit,
   parseBleFirmwareVersion,
   parseSerialNumber,
   parseTargetTemperature,
@@ -140,6 +143,17 @@ export interface CraftyDriver {
   readonly isCraftyPlus: boolean;
   readonly canRunDiagnostics: boolean;
   readonly canFactoryReset: boolean;
+  readonly canGuide: boolean;
+  guidedWrite(
+    command: GuidedCommand,
+    valid: () => boolean,
+    target?: number
+  ): Promise<void>;
+  readGuidedState(): Promise<{
+    heating: boolean;
+    target: number;
+    nativeBoost?: boolean;
+  }>;
   subscribe(listener: CraftyUpdateListener): () => void;
   /** Reads all values and enables notifications */
   start(): Promise<void>;
@@ -197,6 +211,49 @@ export const createCraftyDriver = (
         characteristics.akkuStatus2
     ),
     canFactoryReset,
+    canGuide:
+      !isOld && Boolean(characteristics.heaterOn && characteristics.heaterOff),
+    async guidedWrite(command, valid, target) {
+      const characteristic =
+        command === "target"
+          ? characteristics.targetTemp
+          : command === "start"
+            ? characteristics.heaterOn
+            : characteristics.heaterOff;
+      if (!characteristic) throw new Error("Crafty command is unavailable");
+      await queue.add(async () => {
+        if (!valid()) throw new Error("Guided session command cancelled");
+        if (
+          command === "target" &&
+          (target === undefined || !Number.isInteger(target))
+        )
+          throw new Error("Invalid session target");
+        const value =
+          command === "target" && target !== undefined
+            ? encodeTargetTemperature(target)
+            : encodeHeaterCommand();
+        await characteristic.writeValue(value);
+      });
+    },
+    async readGuidedState() {
+      const result = await queue.add(async () => {
+        const project = await characteristics.projectRegister.readValue();
+        const target = await characteristics.targetTemp.readValue();
+        if (project.byteLength < 2 || target.byteLength < 2)
+          throw new Error("Incomplete Crafty reading");
+        const flags = parseUint16(project);
+        return {
+          heating: isHeaterActive(flags),
+          target: parseTargetTemperature(target),
+          nativeBoost: !!(
+            flags &
+            (ProjectRegisterBit.BOOST_MODE | ProjectRegisterBit.SUPERBOOST_MODE)
+          ),
+        };
+      });
+      if (!result) throw new Error("No Crafty session reading");
+      return result;
+    },
     captureBatteryRegisters,
     subscribe: device.subscribe,
     start: device.start,

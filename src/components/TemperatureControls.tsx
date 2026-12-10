@@ -52,6 +52,7 @@ interface OffsetStepperProps {
   onIncrease: () => void;
   onDecrease: () => void;
   active?: boolean;
+  disabled?: boolean;
 }
 
 /** Small card for a boost offset */
@@ -66,6 +67,7 @@ export const OffsetStepper = (props: OffsetStepperProps) => (
     <div class="flex items-center justify-between gap-2">
       <RepeatButton
         size="icon"
+        disabled={props.disabled}
         onStep={props.onDecrease}
         aria-label={m.temperature_decreaseOffset({ name: props.label })}
       >
@@ -74,6 +76,7 @@ export const OffsetStepper = (props: OffsetStepperProps) => (
       <span class="font-semibold text-lg tabular-nums">{props.value}</span>
       <RepeatButton
         size="icon"
+        disabled={props.disabled}
         onStep={props.onIncrease}
         aria-label={m.temperature_increaseOffset({ name: props.label })}
       >

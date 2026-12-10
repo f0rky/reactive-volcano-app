@@ -51,6 +51,20 @@ Boost, Superboost, charging or fully charged. Temperatures and battery registers
 synthetic; use hardware to verify any Bluetooth behaviour. Demo history
 and device settings are in memory and discarded on exit.
 
+## Crafty+ guided sessions
+
+From Control, start a guided session with a foreground deadline that includes
+warm-up. Optionally raise the setpoint in the last 30 seconds after readiness,
+or tap **Boost now** during the session. App Boost uses the existing bounded
+target-temperature write: the physical Boost flags in the project register are
+[read-only status in practice](https://github.com/lorek123/snb-ble/blob/main/src/storzandbickel_ble/crafty.py#:~:text=Deprecated%3A%20the%20boost%2Fsuperboost%20bits).
+The app confirms start, the higher target, and shutdown by reading the device.
+It restores the prior target only after confirmed shutdown and only if the
+target is still the one it set. Closing or hiding the page requests shutdown
+on a best-effort basis; disconnects can prevent both shutdown and restoration.
+The guided workflow never writes or extends the device's own auto-off setting
+or resumes after reconnect. Use the real device button if in doubt.
+
 ## Scripts
 
 | Script | What it does |

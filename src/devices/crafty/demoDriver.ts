@@ -140,6 +140,23 @@ export const createCraftyDemo = () => {
     isCraftyPlus: true,
     canRunDiagnostics: true,
     canFactoryReset: true,
+    canGuide: true,
+    async guidedWrite(command, valid, target) {
+      if (!valid() || disposed) throw new Error("Demo command cancelled");
+      if (command === "start") await driver.heaterOn();
+      else if (command === "stop") await driver.heaterOff();
+      else if (target !== undefined) await driver.setTargetTemperature(target);
+    },
+    async readGuidedState() {
+      return {
+        heating: heaterOn(),
+        target: state.targetTemp,
+        nativeBoost: !!(
+          state.projectRegister &
+          (ProjectRegisterBit.BOOST_MODE | ProjectRegisterBit.SUPERBOOST_MODE)
+        ),
+      };
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

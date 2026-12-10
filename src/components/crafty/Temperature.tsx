@@ -13,6 +13,8 @@ import { TemperatureDisplay } from "../TemperatureDisplay";
 import { TemperatureGauge } from "../TemperatureGauge";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
+import { GuidedSession } from "./GuidedSession";
+import { TemperatureBackdrop } from "./TemperatureBackdrop";
 
 const SessionStat = (props: {
   label: string;
@@ -41,15 +43,24 @@ const SessionStat = (props: {
 );
 
 export const Temperature = () => {
-  const { state, actions, derived, isOldFirmware } = useCrafty();
+  const { state, actions, derived, isOldFirmware, guided } = useCrafty();
   const session = useCraftySession();
   const heating = derived.isHeaterActive;
   const mode = () => session()?.mode;
+  const appBoost = () => guided.view().mode === "boost";
+  const base = () =>
+    guided.view().mode
+      ? (guided.view().base ?? state.targetTemp)
+      : state.targetTemp;
   const boosted = () =>
-    mode() === "boost" || mode() === "superboost" || mode() === "likely-boost";
+    appBoost() ||
+    mode() === "boost" ||
+    mode() === "superboost" ||
+    mode() === "likely-boost";
   const modeLabel = () => {
     if (!state.loaded || (heating() && !session())) return "—";
     if (!heating()) return m.crafty_standby();
+    if (appBoost()) return m.guided_appBoost();
     switch (session()?.mode) {
       case "boost":
         return m.heat_boost();
@@ -87,24 +98,29 @@ export const Temperature = () => {
         <h1 class="font-semibold text-sm tracking-tight">
           {m.crafty_liveSession()}
         </h1>
-        <TemperatureGauge
-          compact
-          current={currentTemp()}
-          target={state.targetTemp}
-          min={Limits.MIN_TEMP}
-          max={Limits.MAX_TEMP}
-          heating={heating()}
-          reached={heating() && derived.isSetpointReached()}
-          minLabel={`${Limits.MIN_TEMP}°`}
-          maxLabel={`${Limits.MAX_TEMP}°`}
-          targetLabel={`${state.targetTemp} °C`}
-        >
-          <TemperatureDisplay
-            value={currentTemp() ?? state.targetTemp}
-            unit="C"
-            raisedUnit
-          />
-        </TemperatureGauge>
+        <div class="relative isolate overflow-hidden">
+          <TemperatureBackdrop />
+          <div class="relative">
+            <TemperatureGauge
+              compact
+              current={currentTemp()}
+              target={state.targetTemp}
+              min={Limits.MIN_TEMP}
+              max={Limits.MAX_TEMP}
+              heating={heating()}
+              reached={heating() && derived.isSetpointReached()}
+              minLabel={`${Limits.MIN_TEMP}°`}
+              maxLabel={`${Limits.MAX_TEMP}°`}
+              targetLabel={`${state.targetTemp} °C`}
+            >
+              <TemperatureDisplay
+                value={currentTemp() ?? state.targetTemp}
+                unit="C"
+                raisedUnit
+              />
+            </TemperatureGauge>
+          </div>
+        </div>
 
         <dl
           class="mt-3 grid grid-cols-3 divide-x border-t border-border/75 pt-3"
@@ -167,22 +183,30 @@ export const Temperature = () => {
           size="lg"
           variant={heating() ? "outline" : "default"}
           class="min-h-12 w-full"
-          disabled={!state.loaded}
+          disabled={
+            !state.loaded ||
+            guided.view().mode === "stopping" ||
+            (guided.view().notice === "unconfirmed" && !heating())
+          }
           onClick={() => actions.toggleHeater()}
         >
           <Power />
-          {heating() ? m.crafty_turnHeaterOff() : m.crafty_turnHeaterOn()}
+          {guided.view().mode || heating()
+            ? m.crafty_turnHeaterOff()
+            : m.crafty_turnHeaterOn()}
         </Button>
       </Show>
+
+      <GuidedSession />
 
       <TargetStepper
         label={m.crafty_baseTemperature()}
         onDecrease={() => actions.setTargetTemp(state.targetTemp - 1)}
         onIncrease={() => actions.setTargetTemp(state.targetTemp + 1)}
-        canDecrease={state.targetTemp > Limits.MIN_TEMP}
-        canIncrease={state.targetTemp < Limits.MAX_TEMP}
+        canDecrease={!guided.view().mode && state.targetTemp > Limits.MIN_TEMP}
+        canIncrease={!guided.view().mode && state.targetTemp < Limits.MAX_TEMP}
       >
-        <TemperatureDisplay value={state.targetTemp} unit="C" />
+        <TemperatureDisplay value={base()} unit="C" />
       </TargetStepper>
 
       <OffsetStepper
@@ -191,10 +215,11 @@ export const Temperature = () => {
         onDecrease={() => actions.setBoostTemp(state.boostTemp - 1)}
         onIncrease={() => actions.setBoostTemp(state.boostTemp + 1)}
         active={boosted()}
+        disabled={!!guided.view().mode}
       />
 
       <TemperatureChart
-        target={state.targetTemp}
+        target={base()}
         targetLabel={m.crafty_baseTarget()}
         showBoostLegend
         unit="C"

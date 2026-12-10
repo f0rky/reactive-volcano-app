@@ -1,7 +1,8 @@
-import { createStore, onCleanup } from "solid-js";
+import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
 import type { AnalysisResult } from "../shared/analysis";
 import { createDebouncedWriter } from "../shared/debouncedWriter";
 import type { CraftyDriver, CraftyUpdate, CraftyValues } from "./driver";
+import { createGuidedSession, type GuidedView } from "./guidedSession";
 import {
   analyzeCrafty,
   clamp,
@@ -72,6 +73,72 @@ export const createCraftyStore = (
     });
   };
 
+  const [guidedView, setGuidedView] = createSignal<GuidedView>({});
+  const guided = createGuidedSession({
+    read: async () => {
+      const result = await driver.readGuidedState();
+      setState((draft) => {
+        draft.targetTemp = result.target;
+        draft.projectRegister = withBit(
+          draft.projectRegister,
+          ProjectRegisterBit.HEATER_ACTIVE,
+          result.heating
+        );
+      });
+      return result;
+    },
+    write: driver.guidedWrite,
+    visible: () => !document.hidden || driver.simulated === true,
+    atTarget: () => isSetpointReached(state.statusRegister2),
+    report: setGuidedView,
+  });
+  const stopOnHide = () => {
+    if (document.hidden && !driver.simulated) void guided.stop();
+  };
+  const stopOnExit = () => {
+    void guided.stop();
+  };
+  document.addEventListener("visibilitychange", stopOnHide);
+  window.addEventListener("pagehide", stopOnExit);
+  createEffect(
+    () => state.projectRegister,
+    (flags) => {
+      const heating = isHeaterActive(flags);
+      const mode = guidedView().mode;
+      const overlappingBoost =
+        (mode === "boost" || mode === "boosting") &&
+        !!(
+          flags &
+          (ProjectRegisterBit.BOOST_MODE | ProjectRegisterBit.SUPERBOOST_MODE)
+        );
+      if (
+        overlappingBoost ||
+        (!heating &&
+          (mode === "running" || mode === "boost" || mode === "boosting"))
+      ) {
+        void guided.stop();
+      }
+    }
+  );
+  const validDeviceAutoOff = () =>
+    state.autoOffCountdown !== null &&
+    state.autoOffCountdown >= Limits.MIN_AUTO_OFF &&
+    state.autoOffCountdown <= Limits.MAX_AUTO_OFF;
+  const startGuided = (seconds: number, autoBoost: boolean) => {
+    if (
+      !state.loaded ||
+      !driver.canGuide ||
+      guidedView().mode ||
+      isHeaterActive(state.projectRegister) ||
+      !validDeviceAutoOff() ||
+      writer.isHeld("targetTemp") ||
+      writer.isHeld("boostTemp") ||
+      writer.isHeld("autoOffCountdown")
+    )
+      return;
+    return guided.start(seconds, autoBoost, state.boostTemp);
+  };
+
   // Subscribe before starting so the initial reads arrive
   const unsubscribe = driver.subscribe(handleUpdate);
   driver
@@ -87,6 +154,9 @@ export const createCraftyStore = (
     });
 
   onCleanup(() => {
+    stopOnExit();
+    document.removeEventListener("visibilitychange", stopOnHide);
+    window.removeEventListener("pagehide", stopOnExit);
     unsubscribe();
     writer.dispose();
   });
@@ -122,6 +192,7 @@ export const createCraftyStore = (
     },
     /** Target temperature in °C */
     setTargetTemp(celsius: number) {
+      if (guidedView().mode) return;
       const value = clamp(celsius, Limits.MIN_TEMP, Limits.MAX_TEMP);
       setState((draft) => {
         draft.targetTemp = value;
@@ -130,6 +201,7 @@ export const createCraftyStore = (
     },
     /** Boost offset in °C; target + boost must not exceed the maximum */
     setBoostTemp(celsius: number) {
+      if (guidedView().mode) return;
       const value = clamp(
         celsius,
         Limits.MIN_BOOST,
@@ -154,6 +226,7 @@ export const createCraftyStore = (
       );
     },
     setAutoOffCountdown(seconds: number) {
+      if (guidedView().mode) return;
       const value = clamp(seconds, Limits.MIN_AUTO_OFF, Limits.MAX_AUTO_OFF);
       setState((draft) => {
         draft.autoOffCountdown = value;
@@ -163,6 +236,7 @@ export const createCraftyStore = (
       );
     },
     toggleHeater() {
+      if (guidedView().mode) return guided.stop();
       const turnOn = !isHeaterActive(state.projectRegister);
       // Show the new state right away; the project register notification
       // confirms it
@@ -174,6 +248,7 @@ export const createCraftyStore = (
       return command.catch(logError("heater toggle"));
     },
     factoryReset() {
+      if (guidedView().mode) return;
       return driver.factoryReset().catch(logError("factory reset"));
     },
     setVibration(enabled: boolean) {
@@ -246,6 +321,19 @@ export const createCraftyStore = (
     firmwareVersion: driver.firmwareVersion,
     isOldFirmware: driver.isOldFirmware,
     isCraftyPlus: driver.isCraftyPlus,
+    guided: {
+      view: guidedView,
+      supported: driver.canGuide,
+      canStart: () =>
+        state.loaded &&
+        validDeviceAutoOff() &&
+        !isHeaterActive(state.projectRegister) &&
+        !guidedView().mode &&
+        guidedView().notice !== "unconfirmed",
+      start: startGuided,
+      boost: guided.boost,
+      stop: guided.stop,
+    },
     canRunDiagnostics: driver.canRunDiagnostics,
     canFactoryReset: driver.canFactoryReset,
   };
