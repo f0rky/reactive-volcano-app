@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "c4c9107556042008ad3ffffd528c5144a03e6547",
+  "sourceCommit": "f34d243fedaee44cc3c06bc9b2dd849ecd160aea",
   "features": [
-    "Guided Crafty+ sessions with App Boost and checked heater-off",
-    "Live temperature trace behind the dial",
+    "Go, Boost and Stop with no separate session setup",
+    "Auto-off countdown after warm-up; device auto-off unchanged",
     "Hardware-free Crafty+ demo"
   ]
 }
