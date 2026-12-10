@@ -65,7 +65,7 @@ test.describe("iPhone Crafty service access", () => {
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
   });
 
-  test("connects with name-only filters even when the system diagnostics lookup hangs", async ({
+  test("connects with name-only filters even when diagnostics and factory-reset lookups hang", async ({
     page,
     bluetoothDevice,
   }) => {
@@ -95,7 +95,11 @@ test.describe("iPhone Crafty service access", () => {
               const service = await getService(uuid);
               const getCharacteristic = service.getCharacteristic.bind(service);
               service.getCharacteristic = async (characteristicUuid) => {
-                if (String(characteristicUuid).startsWith("00000083-")) {
+                if (
+                  ["00000083-", "000001d3-"].some((prefix) =>
+                    String(characteristicUuid).startsWith(prefix)
+                  )
+                ) {
                   return new Promise(() => {});
                 }
                 const characteristic =
@@ -116,7 +120,10 @@ test.describe("iPhone Crafty service access", () => {
       };
     });
     await page.locator('button:has-text("Connect")').first().click();
-    await page.waitForURL(/.*crafty.*/i);
+    await expect(
+      page.getByTestId("crafty-session").or(page.getByText(/Crafty setup:/))
+    ).toBeVisible({ timeout: 11_000 });
+    await expect(page.getByText(/Crafty setup:/)).toHaveCount(0);
     await expect(page.locator("text=/180/i").first()).toBeVisible();
     const session = page.getByTestId("crafty-session");
     await expect(session).toContainText("Boost");
@@ -128,5 +135,8 @@ test.describe("iPhone Crafty service access", () => {
     await expect(
       page.getByText(/Full device diagnostics are unavailable/)
     ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /factory reset/i })
+    ).toHaveCount(0);
   });
 });

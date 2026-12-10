@@ -231,6 +231,7 @@ export const createCraftyStore = (
     isOldFirmware: driver.isOldFirmware,
     isCraftyPlus: driver.isCraftyPlus,
     canRunDiagnostics: driver.canRunDiagnostics,
+    canFactoryReset: driver.canFactoryReset,
   };
 };
 

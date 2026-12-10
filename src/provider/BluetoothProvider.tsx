@@ -388,7 +388,7 @@ const createBluetoothMethods = () => {
         const crafty = await connectCrafty(
           server,
           new PQueue({ concurrency: 1 }),
-          { skipHardwareDiagnostics: isIOS() }
+          { skipMaintenance: isIOS() }
         );
         driver = crafty;
         publish = () => {

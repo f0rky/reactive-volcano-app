@@ -24,6 +24,7 @@ export const CraftySettingsView: Component = () => {
     firmwareVersion,
     isOldFirmware,
     canRunDiagnostics,
+    canFactoryReset,
   } = useCrafty();
 
   return (
@@ -138,9 +139,11 @@ export const CraftySettingsView: Component = () => {
             <AnalysisSection run={actions.runAnalysis} />
           </Show>
         </SettingsSection>
-        <SettingsSection title={m.settings_sectionDanger()}>
-          <FactoryReset onReset={actions.factoryReset} />
-        </SettingsSection>
+        <Show when={canFactoryReset}>
+          <SettingsSection title={m.settings_sectionDanger()}>
+            <FactoryReset onReset={actions.factoryReset} />
+          </SettingsSection>
+        </Show>
       </Show>
     </>
   );

@@ -137,6 +137,7 @@ export interface CraftyDriver {
   /** Crafty+ (firmware 3.x) supports find-my-device */
   readonly isCraftyPlus: boolean;
   readonly canRunDiagnostics: boolean;
+  readonly canFactoryReset: boolean;
   subscribe(listener: CraftyUpdateListener): () => void;
   /** Reads all values and enables notifications */
   start(): Promise<void>;
@@ -177,6 +178,10 @@ export const createCraftyDriver = (
     queue
   );
 
+  const canFactoryReset = Boolean(
+    characteristics.securityCode && characteristics.factoryReset
+  );
+
   return {
     firmwareVersion,
     serialNumber,
@@ -187,6 +192,7 @@ export const createCraftyDriver = (
         characteristics.akkuStatus &&
         characteristics.akkuStatus2
     ),
+    canFactoryReset,
     subscribe: device.subscribe,
     start: device.start,
     setTargetTemperature: (celsius) =>
@@ -208,6 +214,10 @@ export const createCraftyDriver = (
     heaterOn: () => device.write("heaterOn", encodeHeaterCommand()),
     heaterOff: () => device.write("heaterOff", encodeHeaterCommand()),
     async factoryReset() {
+      if (!canFactoryReset)
+        throw new Error(
+          "Crafty factory reset is unavailable on this connection"
+        );
       await device.writeSequence([
         ["securityCode", encodeUint16(SecurityCode.FACTORY_RESET)],
         ["factoryReset", encodeFactoryReset()],
@@ -236,7 +246,7 @@ export const createCraftyDriver = (
 export const connectCrafty = async (
   server: BluetoothRemoteGATTServer,
   queue: PQueue,
-  { skipHardwareDiagnostics = false } = {}
+  { skipMaintenance = false } = {}
 ) => {
   const step = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -311,12 +321,12 @@ export const connectCrafty = async (
       heaterOn: await optional(control, UUID.heaterOn),
       heaterOff: await optional(control, UUID.heaterOff),
       securityCode: await optional(status, UUID.sicherheitscode),
-      factoryReset: await optional(status, UUID.factoryResetCharacteristic),
     });
-    // Bluefy can leave diagnostic characteristic discovery pending. These
-    // registers are not needed for controls, session tracking, or auto-off.
-    if (!skipHardwareDiagnostics) {
+    // Bluefy can leave maintenance characteristic lookups pending. Do not
+    // depend on them for controls, session tracking, or auto-off.
+    if (!skipMaintenance) {
       Object.assign(characteristics, {
+        factoryReset: await optional(status, UUID.factoryResetCharacteristic),
         systemStatus: await optional(status, UUID.systemStatusCharacteristic),
         akkuStatus: await optional(status, UUID.akkuStatusCharacteristic),
         akkuStatus2: await optional(status, UUID.akkuStatusCharacteristic2),

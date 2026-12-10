@@ -136,15 +136,20 @@ describe("Crafty driver", () => {
     await rejected;
   });
 
-  it("keeps Crafty+ controls available without optional hardware diagnostics", async () => {
+  it("keeps Crafty+ controls available without optional maintenance lookups", async () => {
     const { server, requested } = createServer();
     const driver = await connectCrafty(server, queue, {
-      skipHardwareDiagnostics: true,
+      skipMaintenance: true,
     });
     const state: CraftyUpdate = {};
     driver.subscribe((update) => Object.assign(state, update));
     await driver.start();
     expect(driver.canRunDiagnostics).toBe(false);
+    expect(driver.canFactoryReset).toBe(false);
+    expect(requested).not.toContain(UUID.factoryResetCharacteristic);
+    await expect(driver.factoryReset()).rejects.toThrow(
+      "factory reset is unavailable"
+    );
     expect(requested).not.toContain(UUID.systemStatusCharacteristic);
     expect(requested).not.toContain(UUID.akkuStatusCharacteristic);
     expect(requested).not.toContain(UUID.akkuStatusCharacteristic2);
@@ -160,6 +165,7 @@ describe("Crafty driver", () => {
     expect(driver.firmwareVersion).toBe("V03.01");
     expect(driver.isOldFirmware).toBe(false);
     expect(driver.canRunDiagnostics).toBe(true);
+    expect(driver.canFactoryReset).toBe(true);
     expect(state).toEqual({
       targetTemp: 185,
       currentTemp: 200,
