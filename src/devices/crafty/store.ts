@@ -3,9 +3,10 @@ import type { AnalysisResult } from "../shared/analysis";
 import { createDebouncedWriter } from "../shared/debouncedWriter";
 import type { CraftyDriver, CraftyUpdate, CraftyValues } from "./driver";
 import {
-  AUTO_BOOST_SECONDS,
   createGuidedSession,
+  DEFAULT_AUTO_BOOST_SECONDS,
   type GuidedView,
+  isAutoBoostWindow,
 } from "./guidedSession";
 import {
   analyzeCrafty,
@@ -79,6 +80,29 @@ export const createCraftyStore = (
 
   const [guidedView, setGuidedView] = createSignal<GuidedView>({});
   const [autoBoost, setAutoBoost] = createSignal(false);
+  const autoBoostKey = "crafty.autoBoostSeconds";
+  const [autoBoostSeconds, setAutoBoostSeconds] = createSignal(() => {
+    if (!driver.simulated) {
+      try {
+        const saved = Number(localStorage.getItem(autoBoostKey));
+        if (isAutoBoostWindow(saved)) return saved;
+      } catch {
+        // Storage may be disabled; settings still work for this connection.
+      }
+    }
+    return DEFAULT_AUTO_BOOST_SECONDS;
+  });
+  const setAutoBoostWindow = (seconds: number) => {
+    if (guidedView().mode || !isAutoBoostWindow(seconds)) return;
+    setAutoBoostSeconds(seconds);
+    if (!driver.simulated) {
+      try {
+        localStorage.setItem(autoBoostKey, String(seconds));
+      } catch {
+        // In-memory preference remains available.
+      }
+    }
+  };
   const guided = createGuidedSession({
     read: async () => {
       const result = await driver.readGuidedState();
@@ -135,7 +159,7 @@ export const createCraftyStore = (
   const canAutoBoost = () =>
     state.loaded &&
     validDeviceAutoOff() &&
-    (state.autoOffCountdown ?? 0) > AUTO_BOOST_SECONDS &&
+    (state.autoOffCountdown ?? 0) > autoBoostSeconds() &&
     state.boostTemp > 0 &&
     state.targetTemp < Limits.MAX_TEMP;
   const startGuided = () => {
@@ -160,7 +184,7 @@ export const createCraftyStore = (
     return guided.start(
       seconds,
       state.boostTemp,
-      autoBoost() && canAutoBoost()
+      autoBoost() && canAutoBoost() ? autoBoostSeconds() : undefined
     );
   };
 
@@ -359,6 +383,8 @@ export const createCraftyStore = (
       canAutoBoost,
       autoBoost,
       setAutoBoost,
+      autoBoostSeconds,
+      setAutoBoostWindow,
       start: startGuided,
       boost: guided.boost,
       stop: guided.stop,

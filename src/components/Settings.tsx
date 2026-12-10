@@ -69,6 +69,7 @@ export const SettingSlider = (props: {
   max: number;
   step: number;
   fineTuning?: FineTuning;
+  disabled?: boolean;
   onChange: (value: number) => void;
 }) => {
   const nudge = (delta: number) =>
@@ -89,6 +90,7 @@ export const SettingSlider = (props: {
       minValue={props.min}
       maxValue={props.max}
       step={props.step}
+      disabled={props.disabled}
       onChange={(values) => props.onChange(values[0])}
       getValueLabel={() => props.valueLabel}
     >
@@ -101,7 +103,7 @@ export const SettingSlider = (props: {
                 size="icon"
                 class="size-8"
                 onStep={() => nudge(-fine().step)}
-                disabled={props.value <= props.min}
+                disabled={props.disabled || props.value <= props.min}
                 aria-label={fine().decreaseLabel}
               >
                 <Minus />
@@ -111,7 +113,7 @@ export const SettingSlider = (props: {
                 size="icon"
                 class="size-8"
                 onStep={() => nudge(fine().step)}
-                disabled={props.value >= props.max}
+                disabled={props.disabled || props.value >= props.max}
                 aria-label={fine().increaseLabel}
               >
                 <Plus />

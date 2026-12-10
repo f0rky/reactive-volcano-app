@@ -8,7 +8,6 @@ import { formatDuration } from "../../utils/heatProgress";
 import { isPlausibleTemp } from "../../utils/sessionHistory";
 import { TriangleAlert } from "../icons";
 import { TemperatureChart } from "../TemperatureChart";
-import { OffsetStepper, TargetStepper } from "../TemperatureControls";
 import { TemperatureDisplay } from "../TemperatureDisplay";
 import { TemperatureGauge } from "../TemperatureGauge";
 import { Alert, AlertDescription } from "../ui/alert";
@@ -42,7 +41,7 @@ const SessionStat = (props: {
 );
 
 export const Temperature = () => {
-  const { state, actions, derived, isOldFirmware, guided } = useCrafty();
+  const { state, derived, isOldFirmware, guided } = useCrafty();
   const session = useCraftySession();
   const heating = derived.isHeaterActive;
   const mode = () => session()?.mode;
@@ -185,25 +184,6 @@ export const Temperature = () => {
       >
         <GuidedSession />
       </Show>
-
-      <TargetStepper
-        label={m.crafty_baseTemperature()}
-        onDecrease={() => actions.setTargetTemp(state.targetTemp - 1)}
-        onIncrease={() => actions.setTargetTemp(state.targetTemp + 1)}
-        canDecrease={!guided.view().mode && state.targetTemp > Limits.MIN_TEMP}
-        canIncrease={!guided.view().mode && state.targetTemp < Limits.MAX_TEMP}
-      >
-        <TemperatureDisplay value={base()} unit="C" />
-      </TargetStepper>
-
-      <OffsetStepper
-        label={m.temperature_boostOffset()}
-        value={`+${state.boostTemp}°`}
-        onDecrease={() => actions.setBoostTemp(state.boostTemp - 1)}
-        onIncrease={() => actions.setBoostTemp(state.boostTemp + 1)}
-        active={boosted()}
-        disabled={!!guided.view().mode}
-      />
 
       <TemperatureChart
         target={base()}

@@ -2,6 +2,7 @@ import { Match, Show, Switch } from "solid-js";
 import { Limits } from "../../devices/crafty/protocol";
 import { m } from "../../paraglide/messages";
 import { useCrafty } from "../../provider/CraftyProvider";
+import { formatDuration } from "../../utils/heatProgress";
 import { Power } from "../icons";
 import { Button } from "../ui/button";
 import { SwitchControl, SwitchLabel, Switch as Toggle } from "../ui/switch";
@@ -67,7 +68,9 @@ export const GuidedSession = () => {
           onChange={guided.setAutoBoost}
         >
           <SwitchLabel class="cursor-pointer">
-            {m.guided_autoBoost()}
+            {m.guided_autoBoost({
+              duration: formatDuration(guided.autoBoostSeconds()),
+            })}
           </SwitchLabel>
           <SwitchControl />
         </Toggle>
@@ -106,8 +109,12 @@ export const GuidedSession = () => {
         </Match>
         <Match when={view().mode && view().mode !== "stopping"}>
           <p class="text-muted-foreground text-xs">
-            <Show when={view().autoBoostArmed}>
-              {m.guided_autoBoostArmed()}{" "}
+            <Show when={view().autoBoostWindow}>
+              {(seconds) =>
+                `${m.guided_autoBoostArmed({
+                  duration: formatDuration(seconds()),
+                })} `
+              }
             </Show>
             {m.guided_help()}
           </p>
