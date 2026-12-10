@@ -1,7 +1,7 @@
 {
-  "sourceCommit": "4193b0660e913299c44a0aed5e20444784cceec0",
+  "sourceCommit": "59815473344d2d594e815e297406b05a828f8b04",
   "features": [
-    "iPhone connection skips optional hardware diagnostics",
+    "iPhone connection skips diagnostics and factory-reset lookups",
     "Crafty session timer and Boost display"
   ]
 }
