@@ -1,7 +1,8 @@
 {
-  "sourceCommit": "59815473344d2d594e815e297406b05a828f8b04",
+  "sourceCommit": "59c8bbef607b5908c13e16ae50eff7e7c0a577ac",
   "features": [
-    "iPhone connection skips diagnostics and factory-reset lookups",
-    "Crafty session timer and Boost display"
+    "Crafty Live Session panel and mobile-first controls",
+    "Mode, elapsed time and device-reported auto-off",
+    "Bluefy maintenance lookups skipped on iOS"
   ]
 }
