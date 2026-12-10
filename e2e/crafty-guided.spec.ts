@@ -88,11 +88,9 @@ test("a five-minute demo session automatically boosts at 0:30 and ends at 0:00",
   await page.goto("/");
   await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
   await page.getByRole("link", { name: "Settings" }).click();
-  const slider = page
-    .getByRole("slider", { name: "Automatic Shutdown Time" })
-    .and(page.locator("[aria-valuenow]"));
+  const slider = page.getByRole("slider", { name: "Automatic Shutdown Time" });
   await slider.press("End");
-  await expect(slider).toHaveAttribute("aria-valuenow", "300");
+  await expect(slider).toHaveValue("300");
   await page.clock.runFor(2000);
   await page.getByRole("link", { name: "Control" }).click();
   const autoBoost = page.getByRole("switch", {
@@ -142,21 +140,21 @@ test("mobile Settings holds temperatures and a two-minute Auto Boost for a five-
   await base.click();
   await boost.click();
   await expect(page.getByText("Boost target: 197 °C")).toBeVisible();
-  const boostDuration = page
-    .getByRole("slider", { name: "Auto Boost duration" })
-    .and(page.locator("[aria-valuenow]"));
+  const boostDuration = page.getByRole("slider", {
+    name: "Auto Boost duration",
+  });
   await boostDuration.press("End");
-  await expect(boostDuration).toHaveAttribute("aria-valuenow", "120");
+  await expect(boostDuration).toHaveValue("120");
   await expect(
     page.getByText(
       "Set Automatic Shutdown Time longer than the Boost duration to enable Auto Boost in Control."
     )
   ).toBeVisible();
-  const shutdown = page
-    .getByRole("slider", { name: "Automatic Shutdown Time" })
-    .and(page.locator("[aria-valuenow]"));
+  const shutdown = page.getByRole("slider", {
+    name: "Automatic Shutdown Time",
+  });
   await shutdown.press("End");
-  await expect(shutdown).toHaveAttribute("aria-valuenow", "300");
+  await expect(shutdown).toHaveValue("300");
   await page.clock.runFor(2000);
   await page.getByRole("link", { name: "Control" }).click();
   const enable = page.getByRole("switch", { name: "Auto Boost · last 2:00" });
@@ -181,4 +179,90 @@ test("mobile Settings holds temperatures and a two-minute Auto Boost for a five-
   await expect(
     page.getByText("Session ended. Heater off confirmed.")
   ).toBeVisible();
+});
+
+test("a touch drag previews the range without writing to the Crafty until release", async ({
+  page,
+  context,
+  browserName,
+  bluetoothDevice,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Uses the browser touch input protocol"
+  );
+  await bluetoothDevice("CRAFTY");
+  await page.clock.install();
+  const writes: string[] = [];
+  page.on("console", (message) => {
+    const line = message.text();
+    if (line.includes("writeValue: 00000021-")) writes.push(line);
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /connect/i })
+    .first()
+    .click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  const slider = page.getByRole("slider", { name: "Base temperature" });
+  await expect(slider).toBeEnabled();
+  const starting = Number(await slider.inputValue());
+  const previewBefore = await page
+    .getByText("Boost target:", { exact: false })
+    .textContent();
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("Missing slider");
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  const [min, max] = await slider.evaluate((el: HTMLInputElement) => [
+    +el.min,
+    +el.max,
+  ]);
+  const y = box.y + box.height / 2;
+  const xFor = (temperature: number) =>
+    box.x + 12 + ((box.width - 24) * (temperature - min)) / (max - min);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: xFor(starting), y }],
+  });
+  for (const temperature of [starting - 10, starting - 20, starting - 30]) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: xFor(temperature), y }],
+    });
+    // Pausing mid-drag must not flush the Bluetooth debounce or reset the thumb.
+    await page.clock.runFor(700);
+    await expect(slider).toHaveValue(String(temperature));
+    await expect(slider).toHaveAttribute("aria-valuetext", `${temperature} °C`);
+    expect(writes).toHaveLength(0);
+  }
+  expect(
+    await page.getByText("Boost target:", { exact: false }).textContent()
+  ).toBe(previewBefore);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await page.clock.runFor(2000);
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(slider).toHaveValue(String(starting - 30));
+});
+
+test("the Boost slider cannot drag beyond the available temperature range", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  const base = page.getByRole("slider", { name: "Base temperature" });
+  const boost = page.getByRole("slider", { name: "Boost offset" });
+  await base.press("End");
+  await expect(base).toHaveValue("210");
+  await expect(boost).toBeDisabled();
+  await base.press("ArrowLeft");
+  await expect(boost).toBeEnabled();
+  await expect(boost).toHaveAttribute("max", "1");
+  await boost.press("End");
+  await expect(page.getByText("Boost target: 210 °C")).toBeVisible();
 });

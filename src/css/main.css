@@ -171,3 +171,73 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Keep native touch/keyboard range input, with a full-height grab area. */
+.setting-range {
+  --range-track: linear-gradient(
+    to right,
+    var(--primary) var(--range-fill),
+    var(--input) var(--range-fill)
+  );
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.setting-range:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.setting-range:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.setting-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--range-track);
+}
+
+.setting-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--range-track);
+}
+
+.setting-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+}
+
+.setting-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+}
+
+.setting-range:active:not(:disabled)::-webkit-slider-thumb {
+  box-shadow: 0 0 0 5px var(--primary-soft);
+}
+
+.setting-range:active:not(:disabled)::-moz-range-thumb {
+  box-shadow: 0 0 0 5px var(--primary-soft);
+}

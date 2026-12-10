@@ -77,6 +77,10 @@ on a best-effort basis; disconnects can prevent both shutdown and restoration.
 The guided workflow never writes or extends the device's own auto-off setting
 or resumes after reconnect. Use the real device button if in doubt.
 
+The Crafty Settings sliders preview locally while dragging and submit the selected
+value on release. Bluetooth writes still use the existing debounced queue. The
+Boost slider stops at the maximum the current base temperature allows.
+
 ## Scripts
 
 | Script | What it does |

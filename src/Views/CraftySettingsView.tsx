@@ -5,10 +5,10 @@ import { BatteryDiagnostics } from "../components/crafty/BatteryDiagnostics";
 import { PageTitle } from "../components/DeviceShell";
 import { FactoryReset } from "../components/FactoryReset";
 import { MapPin, TriangleAlert } from "../components/icons";
+import { SettingRange } from "../components/SettingRange";
 import {
   InfoRow,
   SettingRow,
-  SettingSlider,
   SettingSwitch,
   SettingsSection,
 } from "../components/Settings";
@@ -37,8 +37,14 @@ export const CraftySettingsView: Component = () => {
   } = useCrafty();
 
   const busy = () => !state.loaded || !!guided.view().mode;
-  const boostTarget = () =>
-    Math.min(Limits.MAX_TEMP, state.targetTemp + state.boostTemp);
+  const base = () => guided.view().base ?? state.targetTemp;
+  const boostMax = () =>
+    Math.max(
+      Limits.MIN_BOOST,
+      Math.min(Limits.MAX_BOOST, Limits.MAX_TEMP - base())
+    );
+  const boostOffset = () => Math.min(state.boostTemp, boostMax());
+  const boostTarget = () => base() + boostOffset();
 
   return (
     <>
@@ -52,31 +58,29 @@ export const CraftySettingsView: Component = () => {
       </Show>
 
       <SettingsSection title={m.crafty_sessionSettings()}>
-        <SettingSlider
+        <SettingRange
           label={m.crafty_baseTemperature()}
-          valueLabel={`${guided.view().base ?? state.targetTemp} °C`}
-          value={guided.view().base ?? state.targetTemp}
+          formatValue={(value) => `${value} °C`}
+          value={base()}
           min={Limits.MIN_TEMP}
           max={Limits.MAX_TEMP}
           step={1}
           disabled={busy()}
           fineTuning={{
-            step: 1,
             decreaseLabel: m.temperature_decrease(),
             increaseLabel: m.temperature_increase(),
           }}
-          onChange={actions.setTargetTemp}
+          onCommit={actions.setTargetTemp}
         />
-        <SettingSlider
+        <SettingRange
           label={m.temperature_boostOffset()}
-          valueLabel={`+${state.boostTemp} °C`}
-          value={state.boostTemp}
+          formatValue={(value) => `+${value} °C`}
+          value={boostOffset()}
           min={Limits.MIN_BOOST}
-          max={Limits.MAX_BOOST}
+          max={boostMax()}
           step={1}
           disabled={busy()}
           fineTuning={{
-            step: 1,
             decreaseLabel: m.temperature_decreaseOffset({
               name: m.temperature_boostOffset(),
             }),
@@ -84,7 +88,7 @@ export const CraftySettingsView: Component = () => {
               name: m.temperature_boostOffset(),
             }),
           }}
-          onChange={actions.setBoostTemp}
+          onCommit={actions.setBoostTemp}
         />
         <Show when={!guided.view().mode && state.loaded}>
           <p class="px-4 py-2 text-muted-foreground text-xs">
@@ -92,33 +96,29 @@ export const CraftySettingsView: Component = () => {
           </p>
         </Show>
         {/* Auto shutdown - only on Crafty+ */}
-        <Show when={!isOldFirmware}>
-          <SettingSlider
+        <Show when={!isOldFirmware && state.autoOffCountdown !== null}>
+          <SettingRange
             label={m.settings_autoShutdownTime()}
-            valueLabel={
-              state.autoOffCountdown === null
-                ? "-"
-                : formatDuration(state.autoOffCountdown)
-            }
+            formatValue={formatDuration}
             value={state.autoOffCountdown ?? Limits.MIN_AUTO_OFF}
             min={Limits.MIN_AUTO_OFF}
             max={Limits.MAX_AUTO_OFF}
             step={30}
-            disabled={busy()}
-            onChange={actions.setAutoOffCountdown}
+            disabled={busy() || state.autoOffCountdown === null}
+            onCommit={actions.setAutoOffCountdown}
           />
         </Show>
         <Show when={guided.supported}>
           <div>
-            <SettingSlider
+            <SettingRange
               label={m.crafty_autoBoostDuration()}
-              valueLabel={formatDuration(guided.autoBoostSeconds())}
+              formatValue={formatDuration}
               value={guided.autoBoostSeconds()}
               min={DEFAULT_AUTO_BOOST_SECONDS}
               max={MAX_AUTO_BOOST_SECONDS}
               step={DEFAULT_AUTO_BOOST_SECONDS}
               disabled={busy()}
-              onChange={guided.setAutoBoostWindow}
+              onCommit={guided.setAutoBoostWindow}
             />
             <p class="px-4 pb-4 text-muted-foreground text-xs">
               <Show
@@ -136,14 +136,15 @@ export const CraftySettingsView: Component = () => {
       </SettingsSection>
 
       <SettingsSection title={m.settings_sectionDevice()}>
-        <SettingSlider
+        <SettingRange
           label={m.settings_deviceBrightness()}
-          valueLabel={`${state.ledBrightness} %`}
+          formatValue={(value) => `${value}%`}
           value={state.ledBrightness}
           min={Limits.MIN_BRIGHTNESS}
           max={Limits.MAX_BRIGHTNESS}
           step={10}
-          onChange={actions.setLedBrightness}
+          disabled={!state.loaded}
+          onCommit={actions.setLedBrightness}
         />
       </SettingsSection>
 
