@@ -40,7 +40,7 @@ export const ThemeToggle = () => {
     <Button
       variant="outline"
       size="icon"
-      class="text-muted-foreground"
+      class="text-muted-foreground max-[359px]:size-9"
       aria-label={m.settings_darkMode()}
       aria-pressed={isDarkMode() ? "true" : "false"}
       onClick={() => toggleDarkMode(!isDarkMode())}
@@ -60,7 +60,7 @@ const DisconnectButton = () => {
         as={Button}
         variant="outline"
         size="icon"
-        class="text-muted-foreground"
+        class="text-muted-foreground max-[359px]:size-9"
         aria-label={m.connection_disconnect()}
       >
         <Power />
@@ -99,9 +99,13 @@ export const AppHeader = (props: AppHeaderProps) => {
   const deviceName = () => deviceLabel(deviceInfo());
 
   return (
-    <header class="flex items-center gap-3 pt-[max(1.125rem,env(safe-area-inset-top))] pb-3">
-      <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary [&_svg]:size-5">
-        <Switch fallback={<BluetoothOff class="text-muted-foreground" />}>
+    <header class="flex items-center gap-3 max-[359px]:gap-2 pt-[max(1.125rem,env(safe-area-inset-top))] pb-3">
+      <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary max-[359px]:size-8 [&_svg]:size-5">
+        <Switch
+          fallback={
+            <BluetoothOff class="text-muted-foreground max-[359px]:size-9" />
+          }
+        >
           <Match when={isConnecting()}>
             <LoaderCircle class="animate-spin" />
           </Match>

@@ -132,13 +132,23 @@ test.describe("iPhone Crafty service access", () => {
                   await getCharacteristic(characteristicUuid);
                 if (String(characteristicUuid).startsWith("00000093-")) {
                   // The mock starts with heater and Boost bits set.
-                  characteristic.readValue = async () =>
-                    new DataView(new Uint8Array([0x30, 0]).buffer);
+                  const activeBoost = new DataView(
+                    new Uint8Array([0x30, 0]).buffer
+                  );
+                  characteristic.readValue = async () => activeBoost;
+                  Object.defineProperty(characteristic, "value", {
+                    get: () => activeBoost,
+                  });
                 }
                 if (String(characteristicUuid).startsWith("000001c3-")) {
                   // Device reports the setpoint reached so auto-off is active.
-                  characteristic.readValue = async () =>
-                    new DataView(new Uint8Array([0x04, 0]).buffer);
+                  const setpointReached = new DataView(
+                    new Uint8Array([0x04, 0]).buffer
+                  );
+                  characteristic.readValue = async () => setpointReached;
+                  Object.defineProperty(characteristic, "value", {
+                    get: () => setpointReached,
+                  });
                 }
                 return characteristic;
               };
@@ -171,6 +181,7 @@ test.describe("iPhone Crafty service access", () => {
     await expect(page.locator("svg[role=img] rect title").first()).toHaveText(
       "Boost"
     );
+    await expect(page.getByTestId("crafty-mode")).toHaveText("Boost");
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(
       page.getByText(/Full device diagnostics are unavailable/)
