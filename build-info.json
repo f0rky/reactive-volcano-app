@@ -1,8 +1,8 @@
 {
-  "sourceCommit": "dee9be6f333615df42fccdb81de330acdb2775d5",
+  "sourceCommit": "b1767ee9a4d6d3680c7c1a3ce96f7cbfbf134460",
   "features": [
-    "Base temperature and Boost offset in Settings",
-    "Adjustable Auto Boost window of 30 to 120 seconds",
-    "Device auto-off unchanged"
+    "Native Crafty settings sliders with local drag previews",
+    "Bluetooth settings saved on release, including WebKit touch",
+    "Device auto-off and Auto Boost unchanged"
   ]
 }
