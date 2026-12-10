@@ -4,6 +4,7 @@ import { m } from "../../paraglide/messages";
 import { useCrafty } from "../../provider/CraftyProvider";
 import { Power } from "../icons";
 import { Button } from "../ui/button";
+import { SwitchControl, SwitchLabel, Switch as Toggle } from "../ui/switch";
 
 export const GuidedSession = () => {
   const { actions, derived, guided, state } = useCrafty();
@@ -59,6 +60,19 @@ export const GuidedSession = () => {
         </div>
       </Show>
 
+      <Show when={guided.supported && !active() && guided.canAutoBoost()}>
+        <Toggle
+          class="flex items-center justify-between gap-3"
+          checked={guided.autoBoost()}
+          onChange={guided.setAutoBoost}
+        >
+          <SwitchLabel class="cursor-pointer">
+            {m.guided_autoBoost()}
+          </SwitchLabel>
+          <SwitchControl />
+        </Toggle>
+      </Show>
+
       <Switch>
         <Match when={view().mode === "starting"}>
           <p class="text-muted-foreground text-xs" role="status">
@@ -91,7 +105,12 @@ export const GuidedSession = () => {
           <p class="text-muted-foreground text-xs">{m.guided_noAutoOff()}</p>
         </Match>
         <Match when={view().mode && view().mode !== "stopping"}>
-          <p class="text-muted-foreground text-xs">{m.guided_help()}</p>
+          <p class="text-muted-foreground text-xs">
+            <Show when={view().autoBoostArmed}>
+              {m.guided_autoBoostArmed()}{" "}
+            </Show>
+            {m.guided_help()}
+          </p>
         </Match>
       </Switch>
       <Show when={view().notice && (view().notice !== "finished" || !active())}>

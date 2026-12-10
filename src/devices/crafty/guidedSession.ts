@@ -14,6 +14,7 @@ export interface GuidedView {
   mode?: Mode;
   notice?: Notice;
   remaining?: number;
+  autoBoostArmed?: boolean;
   base?: number;
   boostTarget?: number;
 }
@@ -31,11 +32,13 @@ export interface GuidedPort {
   ) => Promise<void>;
   visible: () => boolean;
   atTarget: () => boolean;
+  deviceRemaining?: () => number | null;
   report: (view: GuidedView) => void;
 }
 
 const COMMAND_TIMEOUT_MS = 3_500;
 const WARMUP_LIMIT_MS = 120_000;
+export const AUTO_BOOST_SECONDS = 30;
 
 const bounded = async <T>(operation: Promise<T>): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,6 +66,8 @@ export const createGuidedSession = (port: GuidedPort) => {
     mode: Mode;
     deadline: number;
     countdownStarted: boolean;
+    autoBoostArmed: boolean;
+    sawDeviceCountdown: boolean;
     offset: number;
     base?: number;
     boostTarget?: number;
@@ -76,6 +81,7 @@ export const createGuidedSession = (port: GuidedPort) => {
     port.report({
       mode: run.mode,
       base: run.base,
+      autoBoostArmed: run.autoBoostArmed && run.mode === "running",
       boostTarget: run.boostTarget,
       remaining: run.countdownStarted
         ? Math.max(0, Math.ceil((run.deadline - Date.now()) / 1000))
@@ -144,17 +150,28 @@ export const createGuidedSession = (port: GuidedPort) => {
     });
   };
 
-  const boost = async () => {
+  const applyBoost = async (automatic: boolean) => {
     const run = current;
     if (run?.mode !== "running" || !valid(run) || run.base == null) return;
     const target = Math.min(Limits.MAX_TEMP, run.base + run.offset);
     if (target <= run.base) return;
+    run.autoBoostArmed = false;
     run.mode = "boosting";
     run.boostTarget = target;
     report(run);
     try {
       const actual = await bounded(port.read());
       if (!valid(run)) return;
+      if (
+        automatic &&
+        actual.heating &&
+        (actual.nativeBoost || actual.target !== run.base)
+      ) {
+        run.mode = "running";
+        run.boostTarget = undefined;
+        report(run);
+        return;
+      }
       if (!actual.heating || actual.nativeBoost || actual.target !== run.base) {
         await stop("failed");
         return;
@@ -172,7 +189,7 @@ export const createGuidedSession = (port: GuidedPort) => {
     }
   };
 
-  const start = async (seconds: number, offset: number) => {
+  const start = async (seconds: number, offset: number, autoBoost = false) => {
     if (
       current ||
       locked ||
@@ -186,6 +203,8 @@ export const createGuidedSession = (port: GuidedPort) => {
       mode: "starting",
       deadline: Date.now() + WARMUP_LIMIT_MS,
       countdownStarted: false,
+      autoBoostArmed: autoBoost && seconds > AUTO_BOOST_SECONDS && offset > 0,
+      sawDeviceCountdown: false,
       offset: Math.min(Limits.MAX_BOOST, Math.max(0, Math.round(offset))),
       startIssued: false,
       boostIssued: false,
@@ -209,6 +228,28 @@ export const createGuidedSession = (port: GuidedPort) => {
         // this deadline when App Boost changes the target.
         run.countdownStarted = true;
         run.deadline = Date.now() + seconds * 1000;
+      }
+      if (
+        run.countdownStarted &&
+        run.autoBoostArmed &&
+        run.mode === "running"
+      ) {
+        const device = port.deviceRemaining?.();
+        if (device != null && device > AUTO_BOOST_SECONDS && device <= seconds)
+          run.sawDeviceCountdown = true;
+        const deviceInWindow =
+          run.sawDeviceCountdown &&
+          device != null &&
+          device > 0 &&
+          device <= AUTO_BOOST_SECONDS;
+        if (
+          run.deadline - Date.now() <= AUTO_BOOST_SECONDS * 1000 ||
+          deviceInWindow
+        ) {
+          // One attempt only. Manual Boost uses the same path and disarms it.
+          run.autoBoostArmed = false;
+          void applyBoost(true);
+        }
       }
       report(run);
     }, 250);
@@ -245,5 +286,5 @@ export const createGuidedSession = (port: GuidedPort) => {
     }
   };
 
-  return { start, boost, stop };
+  return { start, boost: () => applyBoost(false), stop };
 };

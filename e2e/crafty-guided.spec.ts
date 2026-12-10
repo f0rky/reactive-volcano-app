@@ -80,3 +80,44 @@ test("existing Crafty write and read path can start, boost and stop", async ({
   ).toBeVisible();
   await expect(mode).toHaveText("Standby");
 });
+
+test("a five-minute demo session automatically boosts at 0:30 and ends at 0:00", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Try Crafty+ demo" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  const slider = page
+    .getByRole("slider", { name: "Automatic Shutdown Time" })
+    .and(page.locator("[aria-valuenow]"));
+  await slider.press("End");
+  await expect(slider).toHaveAttribute("aria-valuenow", "300");
+  await page.clock.runFor(2000);
+  await page.getByRole("link", { name: "Control" }).click();
+  const autoBoost = page.getByRole("switch", {
+    name: "Auto Boost · last 30 seconds",
+  });
+  await expect(autoBoost).not.toBeChecked();
+  await autoBoost.press("Space");
+  await expect(autoBoost).toBeChecked();
+  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await expect(
+    page.getByText(/Auto Boost is on for the last 30 seconds/)
+  ).toBeVisible();
+  const mode = page.getByTestId("crafty-mode");
+  const timer = page.getByTestId("crafty-auto-off");
+  await page.clock.runFor(270_000);
+  await expect(mode).toHaveText("Normal");
+  await page.clock.runFor(9000);
+  await expect(mode).toHaveText("App Boost");
+  await expect(timer).toHaveText(/0:[23]\d/);
+  await expect(page.getByTestId("crafty-session")).toContainText(
+    "195 °C target"
+  );
+  await page.clock.runFor(32_000);
+  await expect(mode).toHaveText("Standby");
+  await expect(
+    page.getByText("Session ended. Heater off confirmed.")
+  ).toBeVisible();
+});

@@ -57,6 +57,11 @@ Tap **Go** in Control to start. The app follows the configured device auto-off
 duration, starting its own countdown when the setpoint is reached; a two-minute
 warm-up ceiling prevents a run from waiting indefinitely. Tap **Boost** to raise
 the target without restarting the app countdown, or **Stop** to end the session.
+For a five-minute session, set **Automatic Shutdown Time** to **5:00** in Settings,
+then enable **Auto Boost · last 30 seconds** before tapping **Go**.
+This optional switch is off when connecting. It uses the earlier app/device countdown
+where available, reuses the configured Boost offset and does not stack with manual Boost.
+It is offered for sessions longer than 30 seconds when the target has room to rise.
 App Boost uses the existing bounded
 target-temperature write: the physical Boost flags in the project register are
 [read-only status in practice](https://github.com/lorek123/snb-ble/blob/main/src/storzandbickel_ble/crafty.py#:~:text=Deprecated%3A%20the%20boost%2Fsuperboost%20bits).

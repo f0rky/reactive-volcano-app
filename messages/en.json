@@ -234,6 +234,8 @@
   "demo_controls": "Demo scenarios",
   "demo_hint": "Simulated data only. Pick a state or use the normal controls to watch the temperature change.",
   "demo_ready": "At temperature",
+  "guided_autoBoost": "Auto Boost · last 30 seconds",
+  "guided_autoBoostArmed": "Auto Boost is on for the last 30 seconds.",
   "guided_help": "Keep this screen open and stay with the device. The Crafty’s own auto-off stays on.",
   "guided_starting": "Waiting for the heater to confirm it is on…",
   "guided_boosting": "Setting the higher target…",

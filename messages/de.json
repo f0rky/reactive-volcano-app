@@ -234,6 +234,8 @@
   "demo_controls": "Demo-Szenarien",
   "demo_hint": "Nur simulierte Daten. Wähle einen Zustand oder nutze die normalen Bedienelemente, um den Temperaturverlauf zu sehen.",
   "demo_ready": "Temperatur erreicht",
+  "guided_autoBoost": "Auto-Boost · letzte 30 Sekunden",
+  "guided_autoBoostArmed": "Auto-Boost ist für die letzten 30 Sekunden aktiv.",
   "guided_help": "Lass die App geöffnet und bleib beim Gerät. Die automatische Abschaltung bleibt aktiv.",
   "guided_starting": "Warte auf Bestätigung der Heizung…",
   "guided_boosting": "Höherer Sollwert wird eingestellt…",

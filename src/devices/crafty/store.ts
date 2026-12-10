@@ -2,7 +2,11 @@ import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
 import type { AnalysisResult } from "../shared/analysis";
 import { createDebouncedWriter } from "../shared/debouncedWriter";
 import type { CraftyDriver, CraftyUpdate, CraftyValues } from "./driver";
-import { createGuidedSession, type GuidedView } from "./guidedSession";
+import {
+  AUTO_BOOST_SECONDS,
+  createGuidedSession,
+  type GuidedView,
+} from "./guidedSession";
 import {
   analyzeCrafty,
   clamp,
@@ -74,6 +78,7 @@ export const createCraftyStore = (
   };
 
   const [guidedView, setGuidedView] = createSignal<GuidedView>({});
+  const [autoBoost, setAutoBoost] = createSignal(false);
   const guided = createGuidedSession({
     read: async () => {
       const result = await driver.readGuidedState();
@@ -92,6 +97,7 @@ export const createCraftyStore = (
     atTarget: () =>
       isSetpointReached(state.statusRegister2) &&
       state.currentTemp >= state.targetTemp - 2,
+    deviceRemaining: () => state.autoOffRemaining,
     report: setGuidedView,
   });
   const stopOnHide = () => {
@@ -126,6 +132,12 @@ export const createCraftyStore = (
     state.autoOffCountdown !== null &&
     state.autoOffCountdown >= Limits.MIN_AUTO_OFF &&
     state.autoOffCountdown <= Limits.MAX_AUTO_OFF;
+  const canAutoBoost = () =>
+    state.loaded &&
+    validDeviceAutoOff() &&
+    (state.autoOffCountdown ?? 0) > AUTO_BOOST_SECONDS &&
+    state.boostTemp > 0 &&
+    state.targetTemp < Limits.MAX_TEMP;
   const startGuided = () => {
     const seconds = state.autoOffCountdown;
     if (
@@ -145,7 +157,11 @@ export const createCraftyStore = (
       setGuidedView({ notice: "saving" });
       return;
     }
-    return guided.start(seconds, state.boostTemp);
+    return guided.start(
+      seconds,
+      state.boostTemp,
+      autoBoost() && canAutoBoost()
+    );
   };
 
   // Subscribe before starting so the initial reads arrive
@@ -340,6 +356,9 @@ export const createCraftyStore = (
         !isHeaterActive(state.projectRegister) &&
         !guidedView().mode &&
         guidedView().notice !== "unconfirmed",
+      canAutoBoost,
+      autoBoost,
+      setAutoBoost,
       start: startGuided,
       boost: guided.boost,
       stop: guided.stop,

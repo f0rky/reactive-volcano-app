@@ -15,9 +15,11 @@ const fixture = () => {
   let view: GuidedView = {};
   let allowStop = true;
   let atTarget = false;
+  let deviceRemaining: number | null = null;
+  let nativeBoost = false;
   const writes: (GuidedCommand | number)[] = [];
   const run = createGuidedSession({
-    read: async () => ({ heating, target }),
+    read: async () => ({ heating, target, nativeBoost }),
     write: async (command, valid, temperature) => {
       if (!valid()) throw new Error("Cancelled");
       if (command === "target" && temperature !== undefined) {
@@ -34,6 +36,7 @@ const fixture = () => {
       view = next;
     },
     atTarget: () => atTarget,
+    deviceRemaining: () => deviceRemaining,
   });
   return {
     run,
@@ -41,6 +44,12 @@ const fixture = () => {
     value: () => view,
     reached: () => {
       atTarget = true;
+    },
+    deviceCountdown: (remaining: number) => {
+      deviceRemaining = remaining;
+    },
+    physicalBoost: () => {
+      nativeBoost = true;
     },
     loseVisibility: () => {
       visible = false;
@@ -134,3 +143,65 @@ it("invalidates a queued start command when the user cancels", async () => {
   await Promise.all([starting, stopped]);
   expect(view.notice).toBe("finished");
 });
+
+it("boosts once at 4:30 of a five-minute run, then stops at 5:00", async () => {
+  const { run, writes, value, reached } = fixture();
+  const started = run.start(300, 10, true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await started;
+  expect(writes).toEqual(["start"]);
+  expect(value().remaining).toBeUndefined();
+  reached();
+  await vi.advanceTimersByTimeAsync(270_249);
+  expect(writes).toEqual(["start"]);
+  expect(value().remaining).toBe(31);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writes).toEqual(["start", 195]);
+  expect(value().remaining).toBe(30);
+  expect(value().mode).toBe("boost");
+  await run.boost();
+  await vi.advanceTimersByTimeAsync(30_300);
+  expect(writes).toEqual(["start", 195, "stop", 185]);
+  expect(value().notice).toBe("finished");
+});
+
+it("uses an earlier device countdown without trusting a stale low reading at warm-up", async () => {
+  const { run, writes, reached, deviceCountdown } = fixture();
+  const started = run.start(300, 10, true);
+  reached();
+  deviceCountdown(15);
+  await vi.advanceTimersByTimeAsync(500);
+  await started;
+  expect(writes).toEqual(["start"]);
+  deviceCountdown(31);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(writes).toEqual(["start"]);
+  deviceCountdown(30);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(writes).toEqual(["start", 195]);
+});
+
+it.each(["off", "manual", "stopped", "hidden", "native", "short"] as const)(
+  "does not add an automatic Boost when %s",
+  async (scenario) => {
+    const { run, writes, reached, physicalBoost, loseVisibility } = fixture();
+    reached();
+    const started = run.start(
+      scenario === "short" ? 30 : 60,
+      10,
+      scenario !== "off"
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    await started;
+    if (scenario === "manual") await run.boost();
+    if (scenario === "native") physicalBoost();
+    await vi.advanceTimersByTimeAsync(29_499);
+    const stopping = scenario === "stopped" ? run.stop() : undefined;
+    if (scenario === "hidden") loseVisibility();
+    await vi.advanceTimersByTimeAsync(32_000);
+    await stopping;
+    expect(writes).toEqual(
+      scenario === "manual" ? ["start", 195, "stop", 185] : ["start", "stop"]
+    );
+  }
+);
